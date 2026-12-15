@@ -64,6 +64,9 @@ const CSS = `
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0;
+    width: 100%;
+    max-width: 264px;
+    margin: 0 auto;
   }
   [data-ms-tab-indicator] {
     position: absolute;
@@ -81,8 +84,8 @@ const CSS = `
   [data-ms-tab-indicator][data-hidden] { opacity: 0; }
   [data-ms-tab-indicator-pill] {
     position: absolute;
-    left: 8px;
-    right: 8px;
+    left: 6px;
+    right: 6px;
     top: 2px;
     bottom: 2px;
     border-radius: 12px;
