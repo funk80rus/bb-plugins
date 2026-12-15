@@ -31,10 +31,17 @@ const MODES = [
 
 const LAST_MODE = "my-chat:mode";
 const LAST_HOME = "my-chat:home";
-/** The session last shown, opened again when the user comes back to Chat. */
-const LAST_SESSION = "my-chat:last";
-/** The sub-path of an explicit new session, which never resumes. */
+/** The sub-path of the new-session page. */
 export const NEW_SESSION = "new";
+
+/**
+ * Where Chat was last left: a session (`t/<id>`) or the new-session page.
+ * Kept in memory only, like Home keeps its place: coming back to the Chat tab
+ * shows what was there, and an app reload starts on a new session.
+ */
+let lastView: string | null = null;
+/** An earlier version kept the last session in storage; drop it. */
+localStorage.removeItem("my-chat:last");
 
 // Sessions have their folder, so the composer's pickers for the project and
 // the checkout would only mislead.
@@ -86,8 +93,8 @@ export function ChatPage({ subPath }: { subPath: string }) {
 
   const threadId = sessionId(subPath);
   useEffect(() => {
-    if (threadId !== null) localStorage.setItem(LAST_SESSION, threadId);
-  }, [threadId]);
+    if (threadId !== null || subPath === NEW_SESSION) lastView = subPath;
+  }, [threadId, subPath]);
   if (threadId === null)
     return subPath === NEW_SESSION ? <NewSession /> : <ResumeOrNew />;
   return (
@@ -103,13 +110,14 @@ export function ChatPage({ subPath }: { subPath: string }) {
 }
 
 /**
- * Entering Chat (its root) opens the session shown last, while it still
- * exists; otherwise the new-session page.
+ * Entering Chat (its root) shows what was there when the user left, while the
+ * app has not been reloaded: the same session if it still exists, or the
+ * new-session page. With nothing remembered, the new-session page.
  */
 function ResumeOrNew() {
   const navigate = useBbNavigate();
   const { byId, loading } = useChatTree();
-  const last = localStorage.getItem(LAST_SESSION);
+  const last = lastView !== null ? sessionId(lastView) : null;
   const resume = last !== null && byId.has(last);
   useEffect(() => {
     if (resume)

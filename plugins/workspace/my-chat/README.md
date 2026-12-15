@@ -9,6 +9,10 @@
   project rooted at that folder, which the plugin creates on first use. Rules
   for the agents go in the folder's `AGENTS.md`.
 - Opening a session's thread from anywhere lands in the Chat section.
+- Coming back to the Chat tab shows what was there, as Home does: the same
+  session, or the new-session page if that was open. The place is kept in
+  memory only, so after an app reload the Chat tab opens on a new session
+  (a reload on a session's own address stays on that session).
 - Research sources are a mock so far.
 - A greeting above the input on new sessions (`bb plugin config my-chat set greeting true`).
 
