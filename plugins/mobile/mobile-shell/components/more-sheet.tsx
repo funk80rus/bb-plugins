@@ -11,14 +11,18 @@ import {
   CloudIcon,
   CompassIcon,
   GearIcon,
+  GridIcon,
   PaletteIcon,
   PlugIcon,
   ServerIcon,
+  SlidersIcon,
   SparklesIcon,
 } from "@/components/icons";
 
 export type MoreTileId =
   | "settings"
+  | "customize-footer"
+  | "mobile-bar"
   | "plugins"
   | "appearance"
   | "providers"
@@ -36,6 +40,8 @@ interface Tile {
 }
 
 const TILES: Tile[] = [
+  { id: "customize-footer", title: "Edit footer", Icon: SlidersIcon },
+  { id: "mobile-bar", title: "Mobile bar", Icon: GridIcon },
   { id: "settings", title: "Settings", Icon: GearIcon },
   { id: "plugins", title: "Plugins", Icon: PlugIcon },
   { id: "appearance", title: "Appearance", Icon: PaletteIcon },
@@ -282,7 +288,7 @@ export function MoreSheet({ phase, onClose, onSelect }: Props) {
       >
         <div data-ms-sheet-drag="" aria-hidden="true" />
         <div data-ms-sheet-header="">
-          <span data-ms-sheet-title="">More</span>
+          <span data-ms-sheet-title="">Navigation &amp; footer</span>
           <button
             type="button"
             data-ms-sheet-close=""

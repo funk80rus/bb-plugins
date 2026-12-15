@@ -23,6 +23,32 @@ export function closeMobileSidebar(): void {
 }
 
 /**
+ * Trigger BB's native "Customize footer" item inside the sidebar's
+ * "More footer actions" dropdown menu. Returns true if the menu trigger existed.
+ */
+export function openNativeCustomizeFooter(): boolean {
+  const trigger = document.querySelector<HTMLButtonElement>(
+    'button[aria-label="More footer actions"]',
+  );
+  if (!trigger) return false;
+  trigger.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
+  );
+  trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  trigger.click();
+  window.setTimeout(() => {
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menu"] button'),
+    );
+    const customize = items.find((item) =>
+      /customize footer/i.test(item.textContent ?? ""),
+    );
+    customize?.click();
+  }, 80);
+  return true;
+}
+
+/**
  * Push a route and notify React Router's history listener, so navigation to
  * another plugin's panel stays inside the SPA without a page reload.
  */

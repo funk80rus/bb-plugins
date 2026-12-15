@@ -1,8 +1,9 @@
 // Mobile Shell — phone-only navigation and chrome for bb. On screens narrower
-// than 48rem it adds a floating iOS-style bottom tab bar with a More sheet,
-// widens the mobile sidebar, rounds the composer into a compact pill, and
-// softens the top header. Nothing changes at 48rem and wider.
-import { useCallback, useEffect, useRef, useState } from "react";
+// than 48rem it adds a fixed iOS-style bottom tab bar (Home, Chat, My BB,
+// Settings — with hold-for-more & footer customization), widens the mobile
+// sidebar, rounds the composer into a compact pill, and softens the top
+// header. Nothing changes at 48rem and wider.
+import { useCallback, useEffect, useState } from "react";
 import {
   definePluginApp,
   useBbContext,
@@ -10,8 +11,12 @@ import {
   useSettings,
 } from "@get-bb/plugin-sdk/app";
 import { useMedia, usePathname } from "@/lib/hooks";
-import { clickRailButton, closeMobileSidebar, pushRoute } from "@/lib/navigation";
-import { installSwipeGestures } from "@/lib/gestures";
+import {
+  clickRailButton,
+  closeMobileSidebar,
+  openNativeCustomizeFooter,
+  pushRoute,
+} from "@/lib/navigation";
 import { BottomTabBar, type ActiveTab } from "@/components/bottom-tab-bar";
 import { MoreSheet, type MoreTileId } from "@/components/more-sheet";
 
@@ -24,22 +29,23 @@ const CSS = `
   :root { --ms-tabbar-clearance: 0px; --ms-bar-height: 46px; }
   :root[data-ms-tabbar-visible] { --ms-tabbar-clearance: 0px; }
 
-  /* ============ Bottom tab bar ============ */
+  /* ============ Fixed bottom tab bar ============ */
   [data-ms-tabbar-root] {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 35;
+    z-index: 41;
     box-sizing: border-box;
     padding: 0;
     pointer-events: none;
-    transform: translateY(120%);
     opacity: 0;
-    transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms cubic-bezier(0.32, 0.72, 0, 1);
-    will-change: transform, opacity;
+    visibility: hidden;
   }
-  [data-ms-tabbar-root][data-visible] { transform: translateY(0); opacity: 1; }
+  [data-ms-tabbar-root][data-visible] {
+    opacity: 1;
+    visibility: visible;
+  }
   [data-ms-tabbar-bar] {
     pointer-events: none;
     width: 100%;
@@ -48,9 +54,9 @@ const CSS = `
     box-sizing: border-box;
     border-radius: 0;
     background: var(--background);
-    background: color-mix(in oklch, var(--background) 86%, transparent);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
+    background: color-mix(in oklch, var(--background) 88%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
     border-top: 1px solid var(--border);
     border-top-color: color-mix(in oklch, var(--border) 50%, transparent);
     border-left: 0;
@@ -79,8 +85,7 @@ const CSS = `
     pointer-events: none;
     opacity: 1;
     transform: translateX(calc(var(--ms-active-index, 0) * 100%));
-    transition: transform 320ms cubic-bezier(0.32, 1.28, 0.56, 1), opacity 180ms ease;
-    will-change: transform;
+    transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 160ms ease;
   }
   [data-ms-tab-indicator][data-hidden] { opacity: 0; }
   [data-ms-tab-indicator-pill] {
@@ -123,55 +128,38 @@ const CSS = `
     font-weight: 500;
     line-height: 1;
     cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
-    transition: color 180ms ease, opacity 180ms ease, transform 160ms ease;
-  }
-  [data-ms-tab-btn]::after {
-    content: "";
-    position: absolute;
-    inset: 2px 6px;
-    border-radius: 12px;
-    pointer-events: none;
-    background: radial-gradient(circle at center, color-mix(in oklch, var(--foreground) 16%, transparent), transparent 70%);
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  [data-ms-tab-btn][data-tapped]::after {
-    animation: ms-tap-pulse 320ms ease-out both;
+    transition: color 160ms ease, opacity 140ms ease;
   }
   [data-ms-tab-btn] svg {
     display: block;
     flex: none;
     width: 22px;
     height: 22px;
-    transition: color 180ms ease;
   }
   [data-ms-tab-btn][data-active] { color: var(--foreground); }
-  [data-ms-tab-btn][data-active] svg {
-    color: var(--foreground);
-    animation: ms-icon-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  [data-ms-tab-btn][data-tapped] svg {
-    animation: ms-icon-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  [data-ms-tab-btn]:active { transform: scale(0.88); }
+  [data-ms-tab-btn][data-active] svg { color: var(--foreground); }
+  [data-ms-tab-btn]:active { opacity: 0.7; }
+  [data-ms-tab-btn][data-long-pressing] { opacity: 0.6; }
 
-  /* Universal bottom clearance through bb's own content-shell inset. */
+  /* Universal bottom clearance through bb's own content-shell inset (no layout transition). */
   :root[data-ms-tabbar-visible] [data-testid="app-layout-content-shell"] {
     --bb-content-bottom-inset: calc(var(--ms-bar-height, 46px) + env(safe-area-inset-bottom, 0px)) !important;
-    transition: padding-bottom 220ms cubic-bezier(0.32, 0.72, 0, 1);
   }
   :root[data-ms-tabbar-visible] [data-scroll-footer] > div > div,
   :root[data-ms-tabbar-visible] [data-scroll-footer] [data-app-composer] {
     padding-bottom: 8px !important;
   }
-
-  /* Directional content transition when switching between content tabs. */
-  :root[data-ms-route-enter] [data-testid="app-layout-content-shell"] > main {
-    animation: ms-route-slide 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Keep the mobile sidebar footer (quotas, More footer actions / Customize footer, updates)
+     cleanly visible above the fixed bottom tab bar. */
+  :root[data-ms-tabbar-visible] [data-sidebar="sidebar"] {
+    padding-bottom: calc(var(--ms-bar-height, 46px) + env(safe-area-inset-bottom, 0px)) !important;
   }
 
-  /* ============ More bottom sheet ============ */
+  /* ============ More & footer customization bottom sheet ============ */
   [data-ms-sheet-root] {
     position: fixed;
     inset: 0;
@@ -188,10 +176,10 @@ const CSS = `
     background: rgba(0, 0, 0, 0.5);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
-    animation: ms-fade-in 220ms ease both;
+    animation: ms-fade-in 200ms ease both;
   }
   [data-ms-sheet-root][data-state="closing"] [data-ms-sheet-backdrop] {
-    animation: ms-fade-out 220ms ease both;
+    animation: ms-fade-out 200ms ease both;
   }
   [data-ms-sheet] {
     position: relative;
@@ -204,11 +192,11 @@ const CSS = `
     border-radius: 20px 20px 0 0;
     box-shadow: 0 -12px 42px rgba(0, 0, 0, 0.24);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    animation: ms-sheet-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+    animation: ms-sheet-in 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
     will-change: transform;
   }
   [data-ms-sheet-root][data-state="closing"] [data-ms-sheet] {
-    animation: ms-sheet-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+    animation: ms-sheet-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
   }
   [data-ms-sheet-drag] {
     flex: none;
@@ -245,9 +233,9 @@ const CSS = `
     color: var(--muted-foreground);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: transform 160ms ease, background-color 160ms ease, color 160ms ease;
+    transition: background-color 140ms ease, color 140ms ease;
   }
-  [data-ms-sheet-close]:active { transform: scale(0.92); color: var(--foreground); }
+  [data-ms-sheet-close]:active { color: var(--foreground); opacity: 0.8; }
   [data-ms-sheet-grid] {
     flex: 1 1 auto;
     min-height: 0;
@@ -276,10 +264,9 @@ const CSS = `
     text-align: left;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: transform 140ms ease, background-color 140ms ease;
+    transition: background-color 140ms ease;
   }
   [data-ms-sheet-tile]:active {
-    transform: scale(0.97);
     background: var(--muted);
   }
   [data-ms-sheet-badge] {
@@ -336,28 +323,10 @@ const CSS = `
   @keyframes ms-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
   @keyframes ms-fade-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes ms-fade-out { from { opacity: 1; } to { opacity: 0; } }
-  @keyframes ms-tap-pulse {
-    0% { opacity: 0; transform: scale(0.6); }
-    30% { opacity: 1; transform: scale(1); }
-    100% { opacity: 0; transform: scale(1.08); }
-  }
-  @keyframes ms-icon-pop {
-    0% { transform: scale(0.85); }
-    55% { transform: scale(1.16); }
-    100% { transform: scale(1); }
-  }
-  @keyframes ms-route-slide {
-    from { opacity: 0.72; transform: translateX(var(--ms-slide-from, 0px)); }
-    to { opacity: 1; transform: none; }
-  }
 
   @media (prefers-reduced-motion: reduce) {
-    [data-ms-tabbar-root],
-    [data-ms-tabbar-bar],
     [data-ms-tab-indicator],
     [data-ms-tab-btn],
-    [data-ms-tab-btn] svg,
-    [data-ms-tab-btn]::after,
     [data-ms-sheet],
     [data-ms-sheet-backdrop],
     [data-ms-sheet-tile],
@@ -365,24 +334,10 @@ const CSS = `
       transition: none !important;
       animation: none !important;
     }
-    [data-ms-tab-btn]:active { transform: none !important; }
-    :root[data-ms-route-enter] [data-testid="app-layout-content-shell"] > main {
-      animation: none !important;
-      transform: none !important;
-      opacity: 1 !important;
-    }
-    :root[data-ms-gestures] main[data-sidebar="inset"] { transition: none !important; }
-    :root[data-ms-gestures]:has(main[data-sidebar-shelf="open"]) [data-testid="sidebar-mobile-backdrop"] {
-      transition: none !important;
-    }
-    :root[data-ms-motion] [data-sidebar="content"] :is(a, button):active,
-    :root[data-ms-motion] [data-promptbox-action-row] button:active,
-    :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button:active,
     :root[data-ms-motion] [data-sidebar="content"] :is(a, button),
     :root[data-ms-motion] [data-promptbox-action-row] button,
     :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button {
       transition: none !important;
-      transform: none !important;
     }
   }
 
@@ -434,7 +389,7 @@ const CSS = `
     background: var(--card) !important;
     background: color-mix(in oklch, var(--card) 92%, var(--background)) !important;
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.07) !important;
-    transition: border-radius 180ms ease, padding 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
   }
   :root[data-ms-pill-composer] [data-promptbox-shell]:not(:has([data-mc-open])) form[data-promptbox]:focus-within {
     border-color: color-mix(in oklch, var(--primary) 55%, var(--border)) !important;
@@ -444,7 +399,6 @@ const CSS = `
     min-height: 44px !important;
     padding-top: 10px !important;
     padding-bottom: 2px !important;
-    transition: min-height 180ms ease, padding 180ms ease;
   }
   :root[data-ms-pill-composer] [data-promptbox-shell]:not(:has([data-mc-open])) form[data-promptbox]:not([data-promptbox-compact]) [data-promptbox-action-row] {
     gap: 6px !important;
@@ -458,23 +412,18 @@ const CSS = `
   :root[data-ms-floating-header] header:has([data-testid="app-page-header-content-row"]),
   :root[data-ms-floating-header] :has(> [data-testid="app-page-header-content-row"]) {
     background: var(--background) !important;
-    background: color-mix(in oklch, var(--background) 76%, transparent) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(160%);
-    backdrop-filter: blur(16px) saturate(160%);
+    background: color-mix(in oklch, var(--background) 82%, transparent) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
     border-bottom-width: 1px !important;
     border-bottom-color: color-mix(in oklch, var(--border) 40%, transparent) !important;
     box-shadow: none !important;
-    transition: background-color 180ms ease, border-color 180ms ease;
   }
   :root[data-ms-floating-header] [data-testid="app-page-header-content-row"] button:not([data-tab-pill]),
   :root[data-ms-floating-header] header [data-sidebar="trigger"] {
     border-radius: 9999px !important;
     -webkit-tap-highlight-color: transparent;
-    transition: transform 160ms ease, background-color 160ms ease, color 160ms ease;
-  }
-  :root[data-ms-floating-header] [data-testid="app-page-header-content-row"] button:not([data-tab-pill]):active,
-  :root[data-ms-floating-header] header [data-sidebar="trigger"]:active {
-    transform: scale(0.92);
+    transition: background-color 140ms ease, color 140ms ease;
   }
   :root[data-ms-floating-header] [data-testid="app-page-header-content-row"] :is(h1, h2, h3, h4, [data-slot="title"]) {
     min-width: 0;
@@ -483,83 +432,43 @@ const CSS = `
     white-space: nowrap;
   }
 
-  /* ============ Sidebar & right panel depth ============ */
-  :root[data-ms-gestures] main[data-sidebar="inset"] {
-    transition: translate 280ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 280ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 280ms cubic-bezier(0.32, 0.72, 0, 1) !important;
-  }
+  /* ============ Crisp drawer depth (never override BB's native swipe transition) ============ */
+  /* Keep main[data-sidebar="inset"] free of !important transition overrides,
+     border-radius clipping, and overflow:hidden so BB's native 1:1 touch drag
+     stays 60/120fps on iOS without jitter or subpixel text blur. */
   :root[data-ms-gestures] main[data-sidebar="inset"][data-sidebar-shelf="open"] {
-    border-radius: 18px 0 0 18px !important;
-    overflow: hidden !important;
-    box-shadow: -14px 0 38px rgba(0, 0, 0, 0.42) !important;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.24);
   }
-  :root[data-ms-gestures]:has(main[data-sidebar-shelf="open"]) [data-testid="sidebar-mobile-backdrop"] {
-    background: rgba(0, 0, 0, 0.34) !important;
-  }
-  :root[data-ms-gestures] main[data-sidebar="inset"][data-panel-shelf="open"] {
-    border-radius: 0 18px 18px 0 !important;
-    box-shadow: 14px 0 38px rgba(0, 0, 0, 0.36) !important;
+  :root[data-ms-gestures]:has(main[data-sidebar-shelf="open"]) [data-testid="sidebar-mobile-backdrop"],
+  :root[data-ms-gestures]:has(main[data-sidebar-shelf="open"]) [data-sidebar-mobile-backdrop] {
+    background: rgba(0, 0, 0, 0.28);
   }
 
-  /* ============ Popover, menu & drawer springs ============ */
+  /* ============ Subtle popover reveals & tactile feedback ============ */
   @media (prefers-reduced-motion: no-preference) {
     :root[data-ms-motion] [data-radix-popper-content-wrapper] > [data-state="open"],
-    :root[data-ms-motion] [role="menu"][data-state="open"],
-    :root[data-ms-motion] [data-bb-portaled-overlay][data-persistent-drawer-content][data-state="open"] {
-      animation: ms-pop-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    :root[data-ms-motion] [role="menu"][data-state="open"] {
+      animation: ms-pop-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
     @keyframes ms-pop-in {
-      from { opacity: 0; transform: scale(0.95) translateY(6px); }
+      from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: none; }
     }
   }
 
-  /* ============ Tactile press ============ */
   :root[data-ms-motion] [data-sidebar="content"] :is(a, button),
   :root[data-ms-motion] [data-promptbox-action-row] button,
   :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button {
-    transition: transform 140ms ease;
     -webkit-tap-highlight-color: transparent;
+    transition: opacity 120ms ease, background-color 140ms ease;
   }
   :root[data-ms-motion] [data-sidebar="content"] :is(a, button):active,
   :root[data-ms-motion] [data-promptbox-action-row] button:active,
   :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button:active {
-    transform: scale(0.975);
+    opacity: 0.78;
   }
 }
 `;
-
-function isTextEntry(element: Element | null): boolean {
-  if (!element) return false;
-  if (element.closest("[data-ms-more-sheet]")) return false;
-  if (element.matches("textarea")) return true;
-  if (element.matches("input")) {
-    const type = (element.getAttribute("type") ?? "text").toLowerCase();
-    return ![
-      "button",
-      "checkbox",
-      "radio",
-      "range",
-      "file",
-      "submit",
-      "reset",
-      "color",
-      "image",
-    ].includes(type);
-  }
-  const editable = element.closest("[contenteditable]");
-  return editable !== null && editable.getAttribute("contenteditable") !== "false";
-}
-
-const TAB_INDEX: Record<Exclude<ActiveTab, null>, number> = {
-  home: 0,
-  chat: 1,
-  mybb: 2,
-  more: 3,
-};
-
-function tabIndex(tab: ActiveTab): number | null {
-  return tab === null ? null : TAB_INDEX[tab];
-}
 
 function MobileShell() {
   const { values } = useSettings();
@@ -575,14 +484,9 @@ function MobileShell() {
   const mobileGestures = values?.mobileGestures === true;
   const mobileMotion = values?.mobileMotion === true;
 
-  const [focusInInput, setFocusInInput] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [hostOverlayOpen, setHostOverlayOpen] = useState(false);
   const [sheetPhase, setSheetPhase] = useState<"closed" | "open" | "closing">("closed");
   const [pendingTab, setPendingTab] = useState<ActiveTab>(null);
-  const routeSlideTimer = useRef<number | null>(null);
-  const lastTabSlideAt = useRef(0);
-  const previousPathname = useRef(pathname);
 
   const tabbarEnabled = bottomTabBar && narrow;
   const moreOpen = sheetPhase !== "closed";
@@ -640,29 +544,8 @@ function MobileShell() {
     return () => root.removeAttribute("data-ms-motion");
   }, [mobileMotion]);
 
-  useEffect(() => {
-    if (!mobileGestures || !narrow) return;
-    return installSwipeGestures();
-  }, [mobileGestures, narrow]);
-
-  // Detect focus in a text field (except the More sheet search) to hide the tab bar.
-  useEffect(() => {
-    if (!tabbarEnabled) {
-      setFocusInInput(false);
-      return;
-    }
-    const sync = () => setFocusInInput(isTextEntry(document.activeElement));
-    const onFocusOut = () => queueMicrotask(sync);
-    document.addEventListener("focusin", sync, true);
-    document.addEventListener("focusout", onFocusOut, true);
-    sync();
-    return () => {
-      document.removeEventListener("focusin", sync, true);
-      document.removeEventListener("focusout", onFocusOut, true);
-    };
-  }, [tabbarEnabled]);
-
-  // Detect the mobile software keyboard through visualViewport height.
+  // Collapse the bottom inset only when the iOS/mobile software keyboard is
+  // physically occupying the lower viewport. Never hide on swipe or overlays.
   useEffect(() => {
     if (!tabbarEnabled) {
       setKeyboardOpen(false);
@@ -682,38 +565,12 @@ function MobileShell() {
     };
   }, [tabbarEnabled]);
 
-  // Detect the mobile sidebar drawer and Mobile Composer sheet.
-  useEffect(() => {
-    if (!tabbarEnabled) {
-      setHostOverlayOpen(false);
-      return;
-    }
-    const check = () => {
-      setHostOverlayOpen(
-        document.querySelector('main[data-sidebar-shelf="open"]') !== null ||
-          document.querySelector("[data-mc-open]") !== null,
-      );
-    };
-    check();
-    const observer = new MutationObserver(check);
-    observer.observe(document.body, {
-      attributes: true,
-      attributeFilter: ["data-sidebar-shelf", "data-mc-open"],
-      childList: true,
-      subtree: true,
-    });
-    return () => observer.disconnect();
-  }, [tabbarEnabled]);
-
   const panel = context.experimental_pluginPanel;
   const isSettingsPath = pathname.startsWith("/settings");
 
-  const tabbarVisible =
-    tabbarEnabled &&
-    !focusInInput &&
-    !keyboardOpen &&
-    !hostOverlayOpen &&
-    !moreOpen;
+  // Always fixed in place across views and panel swipes; yields only to an
+  // active software keyboard.
+  const tabbarVisible = tabbarEnabled && !keyboardOpen;
 
   // Clearance is handled by app-layout-content-shell; keep the legacy var at 0.
   useEffect(() => {
@@ -721,17 +578,6 @@ function MobileShell() {
     root.style.setProperty("--ms-tabbar-clearance", "0px");
     return () => {
       root.style.removeProperty("--ms-tabbar-clearance");
-    };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (routeSlideTimer.current !== null) {
-        window.clearTimeout(routeSlideTimer.current);
-      }
-      const root = document.documentElement;
-      root.removeAttribute("data-ms-route-enter");
-      root.style.removeProperty("--ms-slide-from");
     };
   }, []);
 
@@ -748,10 +594,8 @@ function MobileShell() {
   }, [tabbarVisible]);
 
   const activeTab: ActiveTab =
-    moreOpen ||
-    isSettingsPath ||
-    (panel !== null && panel.pluginId !== "my-chat" && panel.pluginId !== "my-bb")
-      ? "more"
+    moreOpen || isSettingsPath
+      ? "settings"
       : panel?.pluginId === "my-chat"
         ? "chat"
         : panel?.pluginId === "my-bb"
@@ -760,7 +604,7 @@ function MobileShell() {
             ? "home"
             : null;
 
-  // Clear the optimistic selection once bb's route catches up (or after a short fallback).
+  // Clear optimistic selection once bb's route catches up.
   useEffect(() => {
     if (pendingTab === null) return;
     if (activeTab === pendingTab) {
@@ -773,114 +617,88 @@ function MobileShell() {
 
   const displayTab = pendingTab ?? activeTab;
 
-  const runRouteEnter = (offset: number) => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const root = document.documentElement;
-    root.style.setProperty("--ms-slide-from", `${offset}px`);
-    root.removeAttribute("data-ms-route-enter");
-    void root.offsetWidth;
-    root.setAttribute("data-ms-route-enter", "");
-    if (routeSlideTimer.current !== null) {
-      window.clearTimeout(routeSlideTimer.current);
-    }
-    routeSlideTimer.current = window.setTimeout(() => {
-      root.removeAttribute("data-ms-route-enter");
-      routeSlideTimer.current = null;
-    }, 240);
-  };
-
-  const triggerRouteSlide = (fromIdx: number | null, toIdx: number) => {
-    if (fromIdx === null || fromIdx === toIdx) return;
-    if (fromIdx > 2 || toIdx > 2) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    lastTabSlideAt.current = window.performance.now();
-    const dir = toIdx > fromIdx ? 1 : -1;
-    runRouteEnter(dir * 12);
-  };
-
-  // Animate ordinary route changes (not already handled by a tab tap).
-  useEffect(() => {
-    const previous = previousPathname.current;
-    if (previous === pathname) return;
-    previousPathname.current = pathname;
-    if (!mobileMotion || !narrow) return;
-    if (window.performance.now() - lastTabSlideAt.current < 150) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const depth = (path: string) => path.split("/").filter(Boolean).length;
-    const enteringSettings =
-      pathname.startsWith("/settings") && !previous.startsWith("/settings");
-    const forward = enteringSettings || depth(pathname) >= depth(previous);
-    runRouteEnter(forward ? 14 : -14);
-  }, [pathname, mobileMotion, narrow]);
-
-  const beginTabPress = (next: Exclude<ActiveTab, null>) => {
-    const current = pendingTab ?? activeTab;
-    triggerRouteSlide(tabIndex(current), TAB_INDEX[next]);
-    setPendingTab(next);
-  };
-
   const goHome = () => {
-    beginTabPress("home");
+    setPendingTab("home");
     const clicked = clickRailButton("Home");
     closeMobileSidebar();
     if (!clicked) navigate.toCompose();
   };
 
   const goChat = () => {
-    beginTabPress("chat");
+    setPendingTab("chat");
     const clicked = clickRailButton("Chat");
     closeMobileSidebar();
     if (!clicked) pushRoute("/plugins/my-chat/chats");
   };
 
   const goMyBb = () => {
-    beginTabPress("mybb");
+    setPendingTab("mybb");
     const clicked = clickRailButton("My BB");
     closeMobileSidebar();
     if (!clicked) pushRoute("/plugins/my-bb/setup");
   };
 
-  const onMore = () => {
+  const goSettings = () => {
     if (moreOpen) {
       closeSheet();
-    } else {
-      beginTabPress("more");
-      openSheet();
+      return;
     }
+    setPendingTab("settings");
+    closeMobileSidebar();
+    navigate.experimental_toSettings({ section: "general" });
   };
 
   const runTile = (id: MoreTileId) => {
     closeSheet();
-    closeMobileSidebar();
     switch (id) {
+      case "customize-footer":
+        if (!openNativeCustomizeFooter()) {
+          closeMobileSidebar();
+          navigate.experimental_toPluginManagement("mobile-shell");
+        }
+        break;
+      case "mobile-bar":
+        closeMobileSidebar();
+        navigate.experimental_toPluginManagement("mobile-shell");
+        break;
       case "settings":
+        closeMobileSidebar();
         navigate.experimental_toSettings({ section: "general" });
         break;
       case "plugins":
+        closeMobileSidebar();
         navigate.experimental_toSettings({ section: "plugins" });
         break;
       case "appearance":
+        closeMobileSidebar();
         navigate.experimental_toSettings({ section: "appearance" });
         break;
       case "providers":
+        closeMobileSidebar();
         navigate.experimental_toSettings({ section: "providers" });
         break;
       case "traces":
+        closeMobileSidebar();
         if (!clickRailButton("Traces")) pushRoute("/plugins/agent-traces/traces");
         break;
       case "automations":
+        closeMobileSidebar();
         pushRoute("/plugins/my-bb/setup/automations");
         break;
       case "agents":
+        closeMobileSidebar();
         pushRoute("/plugins/my-bb/setup/agents");
         break;
       case "skills":
+        closeMobileSidebar();
         pushRoute("/plugins/my-bb/setup/skills");
         break;
       case "mcp":
+        closeMobileSidebar();
         pushRoute("/plugins/my-bb/setup/mcp");
         break;
       case "crossroads":
+        closeMobileSidebar();
         if (!clickRailButton("Crossroads")) pushRoute("/plugins/crossroads/crossroads");
         break;
     }
@@ -896,7 +714,8 @@ function MobileShell() {
           onHome={goHome}
           onChat={goChat}
           onMyBb={goMyBb}
-          onMore={onMore}
+          onSettings={goSettings}
+          onOpenMore={openSheet}
         />
       ) : null}
       {tabbarEnabled && sheetPhase !== "closed" ? (
@@ -928,9 +747,7 @@ export default definePluginApp((app) => {
         root.removeAttribute("data-ms-floating-header");
         root.removeAttribute("data-ms-gestures");
         root.removeAttribute("data-ms-motion");
-        root.removeAttribute("data-ms-route-enter");
         root.style.removeProperty("--ms-tabbar-clearance");
-        root.style.removeProperty("--ms-slide-from");
       };
     },
   });

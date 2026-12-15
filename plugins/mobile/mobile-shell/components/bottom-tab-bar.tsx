@@ -4,19 +4,21 @@ import { createPortal } from "react-dom";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import {
   ChatIcon,
+  GearIcon,
   HouseIcon,
-  MoreDotsIcon,
   MyBbIcon,
 } from "@/components/icons";
 
-export type ActiveTab = "home" | "chat" | "mybb" | "more" | null;
+export type ActiveTab = "home" | "chat" | "mybb" | "settings" | null;
 
 const ACTIVE_INDEX: Record<Exclude<ActiveTab, null>, number> = {
   home: 0,
   chat: 1,
   mybb: 2,
-  more: 3,
+  settings: 3,
 };
+
+const LONG_PRESS_MS = 450;
 
 interface Props {
   visible: boolean;
@@ -25,7 +27,8 @@ interface Props {
   onHome: () => void;
   onChat: () => void;
   onMyBb: () => void;
-  onMore: () => void;
+  onSettings: () => void;
+  onOpenMore: () => void;
 }
 
 export function BottomTabBar({
@@ -35,29 +38,31 @@ export function BottomTabBar({
   onHome,
   onChat,
   onMyBb,
-  onMore,
+  onSettings,
+  onOpenMore,
 }: Props) {
   const scope = usePortalScopeProps();
-  const [tapped, setTapped] = useState<string | null>(null);
-  const tapTimer = useRef<number | null>(null);
+  const [longPressed, setLongPressed] = useState(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    touchStartRef.current = null;
+    setLongPressed(false);
+  };
 
   useEffect(() => {
     return () => {
-      if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
     };
   }, []);
-
-  const pulse = (key: string) => {
-    if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
-    setTapped(null);
-    window.requestAnimationFrame(() => {
-      setTapped(key);
-      tapTimer.current = window.setTimeout(() => {
-        setTapped(null);
-        tapTimer.current = null;
-      }, 320);
-    });
-  };
 
   const activeIndex = active === null ? 0 : ACTIVE_INDEX[active];
   const trackStyle = { "--ms-active-index": String(activeIndex) } as CSSProperties;
@@ -66,7 +71,12 @@ export function BottomTabBar({
     { key: "home", label: "Home", Icon: HouseIcon, onPress: onHome },
     { key: "chat", label: "Chat", Icon: ChatIcon, onPress: onChat },
     { key: "mybb", label: "My BB", Icon: MyBbIcon, onPress: onMyBb },
-    { key: "more", label: "More", Icon: MoreDotsIcon, onPress: onMore },
+    {
+      key: "settings",
+      label: "Settings (hold for more & footer customization)",
+      Icon: GearIcon,
+      onPress: onSettings,
+    },
   ] as const;
 
   return createPortal(
@@ -86,26 +96,79 @@ export function BottomTabBar({
             <span data-ms-tab-indicator-pill="" />
             <span data-ms-tab-indicator-tick="" />
           </div>
-          {tabs.map(({ key, label, Icon, onPress }) => (
-            <button
-              key={key}
-              type="button"
-              data-ms-tab-btn=""
-              data-tab={key}
-              {...(active === key ? { "data-active": "" } : {})}
-              {...(tapped === key ? { "data-tapped": "" } : {})}
-              aria-label={label}
-              title={label}
-              aria-expanded={key === "more" ? moreOpen : undefined}
-              aria-current={active === key ? "page" : undefined}
-              onClick={() => {
-                pulse(key);
-                onPress();
-              }}
-            >
-              <Icon />
-            </button>
-          ))}
+          {tabs.map(({ key, label, Icon, onPress }) => {
+            const isSettings = key === "settings";
+            return (
+              <button
+                key={key}
+                type="button"
+                data-ms-tab-btn=""
+                data-tab={key}
+                {...(active === key ? { "data-active": "" } : {})}
+                {...(isSettings && longPressed ? { "data-long-pressing": "" } : {})}
+                aria-label={label}
+                title={label}
+                aria-expanded={isSettings && moreOpen ? true : undefined}
+                aria-current={active === key ? "page" : undefined}
+                onTouchStart={
+                  isSettings
+                    ? (event) => {
+                        if (event.touches.length !== 1) return;
+                        const touch = event.touches[0];
+                        if (!touch) return;
+                        longPressTriggeredRef.current = false;
+                        touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+                        setLongPressed(true);
+                        if (longPressTimerRef.current !== null) {
+                          window.clearTimeout(longPressTimerRef.current);
+                        }
+                        longPressTimerRef.current = window.setTimeout(() => {
+                          longPressTimerRef.current = null;
+                          longPressTriggeredRef.current = true;
+                          setLongPressed(false);
+                          onOpenMore();
+                        }, LONG_PRESS_MS);
+                      }
+                    : undefined
+                }
+                onTouchMove={
+                  isSettings
+                    ? (event) => {
+                        const start = touchStartRef.current;
+                        const touch = event.touches[0];
+                        if (!start || !touch) return;
+                        if (
+                          Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 12
+                        ) {
+                          clearLongPress();
+                        }
+                      }
+                    : undefined
+                }
+                onTouchEnd={isSettings ? clearLongPress : undefined}
+                onTouchCancel={isSettings ? clearLongPress : undefined}
+                onContextMenu={
+                  isSettings
+                    ? (event) => {
+                        event.preventDefault();
+                        clearLongPress();
+                        onOpenMore();
+                      }
+                    : undefined
+                }
+                onClick={(event) => {
+                  if (isSettings && longPressTriggeredRef.current) {
+                    longPressTriggeredRef.current = false;
+                    event.preventDefault();
+                    return;
+                  }
+                  onPress();
+                }}
+              >
+                <Icon />
+              </button>
+            );
+          })}
         </div>
       </nav>
     </div>,

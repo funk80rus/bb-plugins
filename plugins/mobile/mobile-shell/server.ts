@@ -7,7 +7,7 @@ export default async function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Bottom navigation bar on phones",
       description:
-        "On screens narrower than 48rem, show a floating iOS-style bottom tab bar for Home, Chat, My BB, and More.",
+        "On screens narrower than 48rem, show a fixed iOS-style bottom tab bar for Home, Chat, My BB, and Settings (hold Settings for more destinations & footer customization).",
       default: true,
     },
     wideMobileSidebar: {
@@ -35,14 +35,14 @@ export default async function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Swipe gestures & sidebar depth on phones",
       description:
-        "On phones, add iOS depth styling to open drawers, drag-to-dismiss on the More sheet, and swipe gestures for the sidebar and right panel.",
+        "On phones, add subtle edge depth to the open sidebar drawer and drag-to-dismiss on the quick-navigation sheet without interfering with BB's native swipe gestures.",
       default: true,
     },
     mobileMotion: {
       type: "boolean",
       label: "Smooth transitions, popovers & tactile press on phones",
       description:
-        "On phones, animate screen transitions, popovers, dropdown menus, and touch press feedback.",
+        "On phones, animate popovers and menus cleanly and add subtle touch press feedback without shaking route content.",
       default: true,
     },
   });
