@@ -31,5 +31,19 @@ export default async function plugin(bb: BbPluginApi) {
         "On phones, soften the top header with a translucent blurred backdrop and circular icon buttons.",
       default: true,
     },
+    mobileGestures: {
+      type: "boolean",
+      label: "Swipe gestures & sidebar depth on phones",
+      description:
+        "On phones, add iOS depth styling to open drawers, drag-to-dismiss on the More sheet, and swipe gestures for the sidebar and right panel.",
+      default: true,
+    },
+    mobileMotion: {
+      type: "boolean",
+      label: "Smooth transitions, popovers & tactile press on phones",
+      description:
+        "On phones, animate screen transitions, popovers, dropdown menus, and touch press feedback.",
+      default: true,
+    },
   });
 }

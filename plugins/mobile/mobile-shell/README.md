@@ -12,6 +12,8 @@ Each feature is an independent boolean toggle in **My BB → Interface → Plugi
 - `wideMobileSidebar` — collapse the left icon rail so the mobile sidebar drawer gets its full width (default on).
 - `compactPillComposer` — render the composer as a compact rounded pill that expands as you type (default on).
 - `floatingMobileHeader` — soften the top header with a translucent blurred backdrop and circular icon buttons (default on).
+- `mobileGestures` — add iOS depth styling to open drawers, drag-to-dismiss on the More sheet, and conflict-safe swipe gestures for the left sidebar and right panel (default on).
+- `mobileMotion` — animate route transitions, popovers and menus with springs, plus tactile press feedback on sidebar rows, composer actions, and My BB cards (default on).
 
 ## Notes
 

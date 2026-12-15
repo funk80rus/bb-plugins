@@ -11,6 +11,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { useMedia, usePathname } from "@/lib/hooks";
 import { clickRailButton, closeMobileSidebar, pushRoute } from "@/lib/navigation";
+import { installSwipeGestures } from "@/lib/gestures";
 import { BottomTabBar, type ActiveTab } from "@/components/bottom-tab-bar";
 import { MoreSheet, type MoreTileId } from "@/components/more-sheet";
 
@@ -167,7 +168,7 @@ const CSS = `
 
   /* Directional content transition when switching between content tabs. */
   :root[data-ms-route-enter] [data-testid="app-layout-content-shell"] > main {
-    animation: ms-route-slide 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: ms-route-slide 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* ============ More bottom sheet ============ */
@@ -370,6 +371,19 @@ const CSS = `
       transform: none !important;
       opacity: 1 !important;
     }
+    :root[data-ms-gestures] main[data-sidebar="inset"] { transition: none !important; }
+    :root[data-ms-gestures]:has(main[data-sidebar-shelf="open"]) [data-testid="sidebar-mobile-backdrop"] {
+      transition: none !important;
+    }
+    :root[data-ms-motion] [data-sidebar="content"] :is(a, button):active,
+    :root[data-ms-motion] [data-promptbox-action-row] button:active,
+    :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button:active,
+    :root[data-ms-motion] [data-sidebar="content"] :is(a, button),
+    :root[data-ms-motion] [data-promptbox-action-row] button,
+    :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button {
+      transition: none !important;
+      transform: none !important;
+    }
   }
 
   /* ============ Full-width mobile sidebar ============ */
@@ -468,6 +482,49 @@ const CSS = `
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  /* ============ Sidebar & right panel depth ============ */
+  :root[data-ms-gestures] main[data-sidebar="inset"] {
+    transition: translate 280ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 280ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 280ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+  }
+  :root[data-ms-gestures] main[data-sidebar="inset"][data-sidebar-shelf="open"] {
+    border-radius: 18px 0 0 18px !important;
+    overflow: hidden !important;
+    box-shadow: -14px 0 38px rgba(0, 0, 0, 0.42) !important;
+  }
+  :root[data-ms-gestures]:has(main[data-sidebar-shelf="open"]) [data-testid="sidebar-mobile-backdrop"] {
+    background: rgba(0, 0, 0, 0.34) !important;
+  }
+  :root[data-ms-gestures] main[data-sidebar="inset"][data-panel-shelf="open"] {
+    border-radius: 0 18px 18px 0 !important;
+    box-shadow: 14px 0 38px rgba(0, 0, 0, 0.36) !important;
+  }
+
+  /* ============ Popover, menu & drawer springs ============ */
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-ms-motion] [data-radix-popper-content-wrapper] > [data-state="open"],
+    :root[data-ms-motion] [role="menu"][data-state="open"],
+    :root[data-ms-motion] [data-bb-portaled-overlay][data-persistent-drawer-content][data-state="open"] {
+      animation: ms-pop-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes ms-pop-in {
+      from { opacity: 0; transform: scale(0.95) translateY(6px); }
+      to { opacity: 1; transform: none; }
+    }
+  }
+
+  /* ============ Tactile press ============ */
+  :root[data-ms-motion] [data-sidebar="content"] :is(a, button),
+  :root[data-ms-motion] [data-promptbox-action-row] button,
+  :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button {
+    transition: transform 140ms ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :root[data-ms-motion] [data-sidebar="content"] :is(a, button):active,
+  :root[data-ms-motion] [data-promptbox-action-row] button:active,
+  :root[data-ms-motion] [data-bb-plugin-scope-my-bb] button:active {
+    transform: scale(0.975);
+  }
 }
 `;
 
@@ -515,6 +572,8 @@ function MobileShell() {
   const wideMobileSidebar = values?.wideMobileSidebar === true;
   const compactPillComposer = values?.compactPillComposer === true;
   const floatingMobileHeader = values?.floatingMobileHeader === true;
+  const mobileGestures = values?.mobileGestures === true;
+  const mobileMotion = values?.mobileMotion === true;
 
   const [focusInInput, setFocusInInput] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -522,6 +581,8 @@ function MobileShell() {
   const [sheetPhase, setSheetPhase] = useState<"closed" | "open" | "closing">("closed");
   const [pendingTab, setPendingTab] = useState<ActiveTab>(null);
   const routeSlideTimer = useRef<number | null>(null);
+  const lastTabSlideAt = useRef(0);
+  const previousPathname = useRef(pathname);
 
   const tabbarEnabled = bottomTabBar && narrow;
   const moreOpen = sheetPhase !== "closed";
@@ -566,6 +627,23 @@ function MobileShell() {
     root.toggleAttribute("data-ms-floating-header", floatingMobileHeader);
     return () => root.removeAttribute("data-ms-floating-header");
   }, [floatingMobileHeader]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-ms-gestures", mobileGestures);
+    return () => root.removeAttribute("data-ms-gestures");
+  }, [mobileGestures]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-ms-motion", mobileMotion);
+    return () => root.removeAttribute("data-ms-motion");
+  }, [mobileMotion]);
+
+  useEffect(() => {
+    if (!mobileGestures || !narrow) return;
+    return installSwipeGestures();
+  }, [mobileGestures, narrow]);
 
   // Detect focus in a text field (except the More sheet search) to hide the tab bar.
   useEffect(() => {
@@ -695,13 +773,10 @@ function MobileShell() {
 
   const displayTab = pendingTab ?? activeTab;
 
-  const triggerRouteSlide = (fromIdx: number | null, toIdx: number) => {
-    if (fromIdx === null || fromIdx === toIdx) return;
-    if (fromIdx > 2 || toIdx > 2) return;
+  const runRouteEnter = (offset: number) => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const root = document.documentElement;
-    const dir = toIdx > fromIdx ? 1 : -1;
-    root.style.setProperty("--ms-slide-from", `${dir * 12}px`);
+    root.style.setProperty("--ms-slide-from", `${offset}px`);
     root.removeAttribute("data-ms-route-enter");
     void root.offsetWidth;
     root.setAttribute("data-ms-route-enter", "");
@@ -713,6 +788,30 @@ function MobileShell() {
       routeSlideTimer.current = null;
     }, 240);
   };
+
+  const triggerRouteSlide = (fromIdx: number | null, toIdx: number) => {
+    if (fromIdx === null || fromIdx === toIdx) return;
+    if (fromIdx > 2 || toIdx > 2) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    lastTabSlideAt.current = window.performance.now();
+    const dir = toIdx > fromIdx ? 1 : -1;
+    runRouteEnter(dir * 12);
+  };
+
+  // Animate ordinary route changes (not already handled by a tab tap).
+  useEffect(() => {
+    const previous = previousPathname.current;
+    if (previous === pathname) return;
+    previousPathname.current = pathname;
+    if (!mobileMotion || !narrow) return;
+    if (window.performance.now() - lastTabSlideAt.current < 150) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const depth = (path: string) => path.split("/").filter(Boolean).length;
+    const enteringSettings =
+      pathname.startsWith("/settings") && !previous.startsWith("/settings");
+    const forward = enteringSettings || depth(pathname) >= depth(previous);
+    runRouteEnter(forward ? 14 : -14);
+  }, [pathname, mobileMotion, narrow]);
 
   const beginTabPress = (next: Exclude<ActiveTab, null>) => {
     const current = pendingTab ?? activeTab;
@@ -827,6 +926,8 @@ export default definePluginApp((app) => {
         root.removeAttribute("data-ms-wide-sidebar");
         root.removeAttribute("data-ms-pill-composer");
         root.removeAttribute("data-ms-floating-header");
+        root.removeAttribute("data-ms-gestures");
+        root.removeAttribute("data-ms-motion");
         root.removeAttribute("data-ms-route-enter");
         root.style.removeProperty("--ms-tabbar-clearance");
         root.style.removeProperty("--ms-slide-from");
