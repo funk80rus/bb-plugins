@@ -134,18 +134,20 @@ function NewSession() {
       data-my-chat-fixed-home={home ? "" : undefined}
     >
       <style>{HIDE_PLACE_PICKERS}</style>
-      <div className="mx-auto box-border flex min-h-full w-full max-w-[760px] flex-col justify-center px-4 pb-[12vh] pt-4">
-        <Greeting />
+      <div className="mx-auto box-border flex min-h-full w-full max-w-[760px] flex-col px-4 pb-[calc(var(--ms-tabbar-clearance,0px)+env(safe-area-inset-bottom,0px)+0.75rem)] pt-4 md:justify-center md:pb-[12vh]">
+        <div className="flex flex-1 flex-col justify-center md:flex-none">
+          <Greeting />
+        </div>
         <div
           role="group"
           aria-label="Session mode"
-          className="relative mx-auto mb-4 grid grid-cols-2 rounded-lg bg-muted p-1"
+          className="relative mx-auto mb-4 grid grid-cols-2 rounded-full bg-muted p-1 md:rounded-lg"
         >
           {/* The highlight slides to the chosen mode. */}
           <span
             aria-hidden
             className={cn(
-              "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-background shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none",
+              "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-background shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none md:rounded-md",
               mode === "research" && "translate-x-full",
             )}
           />
@@ -159,7 +161,7 @@ function NewSession() {
                 localStorage.setItem(LAST_MODE, id);
               }}
               className={cn(
-                "relative flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-4 py-1 text-sm transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 py-1 text-sm transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0 md:rounded-md",
                 id === mode
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground",
@@ -200,7 +202,9 @@ function Sources({ shown }: { shown: boolean }) {
     <div
       className={cn(
         "mt-4 flex flex-wrap items-center gap-2 transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none",
-        shown ? "opacity-100" : "invisible -translate-y-1 opacity-0",
+        shown
+          ? "opacity-100"
+          : "invisible -translate-y-1 opacity-0 max-md:hidden",
       )}
     >
       <span className="text-xs text-muted-foreground">Sources</span>
