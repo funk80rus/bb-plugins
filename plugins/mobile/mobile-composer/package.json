@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-mobile-composer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -15,7 +15,7 @@
   },
   "bb": {
     "name": "Mobile Composer",
-    "description": "Move project, workspace, branch, agent mode, and permission pickers into a full-screen gear menu on phone screens.",
+    "description": "Move project, workspace, branch, agent mode, and permission pickers into an iOS-style bottom sheet on phone screens.",
     "branding": {
       "icon": "Settings"
     },
@@ -59,7 +59,7 @@
     "tailwind-merge": "^3.7.3",
     "vaul": "^1.1.2"
   },
-  "description": "Move project, workspace, branch, agent mode, and permission pickers into a full-screen gear menu on phone screens.",
+  "description": "Move project, workspace, branch, agent mode, and permission pickers into an iOS-style bottom sheet on phone screens.",
   "repository": {
     "type": "git",
     "url": "https://github.com/funk80rus/bb-plugins.git",
