@@ -68,7 +68,7 @@ export function MyBbPage({ subPath }: { subPath: string }) {
     <div key={active} className="h-full min-h-0 flex-1 overflow-y-auto">
       <div
         className={cn(
-          "mx-auto box-border w-full px-4 pb-8 pt-4 md:px-5",
+          "mx-auto box-border w-full px-4 pb-[calc(var(--ms-tabbar-clearance,0px)+env(safe-area-inset-bottom,0px)+2rem)] pt-4 md:px-5 md:pb-6",
           active === "overview" ||
             active === "agents" ||
             active === "plugins/mine" ||

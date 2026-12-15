@@ -147,7 +147,7 @@ function TracesStatsCard({
     : [];
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4">
+    <section className="rounded-lg border border-border bg-card p-3.5 sm:p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span
@@ -500,29 +500,29 @@ export function OverviewTab({
           Loading summary…
         </Status>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {data.cards.map((card) => (
             <button
               key={card.path}
               type="button"
               onClick={() => open(card.path)}
-              className="group cursor-pointer rounded-lg border border-border bg-card p-4 text-left transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group min-w-0 cursor-pointer rounded-lg border border-border bg-card p-2.5 text-left transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm text-muted-foreground">
+                <span className="min-w-0 text-[11px] leading-tight text-muted-foreground sm:text-sm">
                   {card.label}
                 </span>
                 <span
                   aria-hidden
-                  className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors group-hover:text-foreground"
+                  className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors group-hover:text-foreground sm:size-7"
                 >
-                  <Icon name={card.icon} className="size-3.5" />
+                  <Icon name={card.icon} className="size-3 sm:size-3.5" />
                 </span>
               </div>
-              <div className="mt-1.5 text-2xl font-medium tabular-nums">
+              <div className="mt-1 text-xl font-medium tabular-nums sm:mt-1.5 sm:text-2xl">
                 {card.value}
               </div>
-              <div className="mt-1 truncate text-xs text-muted-foreground">
+              <div className="mt-1 truncate text-[11px] text-muted-foreground sm:text-xs">
                 {card.hint}
               </div>
             </button>
@@ -568,12 +568,17 @@ export function OverviewTab({
             for one-click access.
           </Status>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div
+            className={cn(
+              "grid gap-2 lg:grid-cols-3",
+              editingShortcuts ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2",
+            )}
+          >
             {resolvedShortcuts.map((item, idx) => (
               <div
                 key={item.key}
                 className={cn(
-                  "group relative flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 transition-colors",
+                  "group relative flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 transition-colors sm:gap-2.5 sm:px-3",
                   !editingShortcuts && "hover:bg-state-hover",
                 )}
               >
@@ -588,9 +593,9 @@ export function OverviewTab({
                     ) : (
                       <span
                         aria-hidden
-                        className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground"
+                        className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground sm:size-7"
                       >
-                        <Icon name={item.icon} className="size-4" />
+                        <Icon name={item.icon} className="size-3.5 sm:size-4" />
                       </span>
                     )}
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">
@@ -638,7 +643,7 @@ export function OverviewTab({
                   <button
                     type="button"
                     onClick={() => openShortcut(item.shortcut)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2.5"
                   >
                     {item.pluginIcon ? (
                       <PluginIcon
@@ -649,9 +654,9 @@ export function OverviewTab({
                     ) : (
                       <span
                         aria-hidden
-                        className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors group-hover:text-foreground"
+                        className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors group-hover:text-foreground sm:size-7"
                       >
-                        <Icon name={item.icon} className="size-4" />
+                        <Icon name={item.icon} className="size-3.5 sm:size-4" />
                       </span>
                     )}
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">
