@@ -15,6 +15,6 @@ Each feature is an independent boolean toggle in **My BB → Interface → Plugi
 
 ## Notes
 
-- The tab bar hides inside open threads and chat sessions, when the sidebar or Mobile Composer sheet is open, and while the software keyboard is shown.
-- `--ms-tabbar-clearance` is set on `:root` (`76px` when the bar is visible, `0px` otherwise) so the home composer and plugin pages can offset their content.
+- The tab bar stays visible across all views, including open Home threads and open Chat sessions. It hides only while typing in a text field, while the software keyboard is open, when the mobile sidebar or Mobile Composer sheet is open, and when the More sheet is open.
+- Space for the bar is reserved globally through BB's `app-layout-content-shell` bottom inset; `--ms-tabbar-clearance` stays at `0px` so plugin pages are not double-padded.
 - The composer pill yields to `Mobile Composer` (`[data-mc-open]`) and leaves its sheet untouched.

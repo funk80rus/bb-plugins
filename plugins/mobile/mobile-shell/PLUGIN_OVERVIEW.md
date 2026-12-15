@@ -2,7 +2,7 @@ Mobile Shell reshapes bb's phone layout around thumb-friendly navigation while k
 
 ## Bottom tab bar
 
-A translucent floating bar sits above the safe area with four destinations: Home, Chat, My BB, and More. It hides itself inside open threads, chat sessions, while the sidebar or composer sheet is open, and while the software keyboard is up. The root sets `--ms-tabbar-clearance` so home and plugin screens stay clear of the bar.
+A translucent glass bar docked to the bottom edge with four destinations: Home, Chat, My BB, and More. It stays visible across every view — Home compose, open Home threads, new and open Chat sessions, My BB, Settings, and all plugin panels — and hides only while typing or when the software keyboard, mobile sidebar, composer sheet, or More sheet is open. BB's own `app-layout-content-shell` bottom inset is raised to reserve exact space for the bar, and a sliding indicator plus directional content transition give tab switches responsive iOS-style feedback.
 
 ## More sheet
 

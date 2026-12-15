@@ -2,7 +2,7 @@
 // than 48rem it adds a floating iOS-style bottom tab bar with a More sheet,
 // widens the mobile sidebar, rounds the composer into a compact pill, and
 // softens the top header. Nothing changes at 48rem and wider.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   definePluginApp,
   useBbContext,
@@ -20,8 +20,8 @@ const SHEET_CLOSE_MS = 220;
 
 const CSS = `
 @media ${MOBILE} {
-  :root { --ms-tabbar-clearance: 0px; }
-  :root[data-ms-tabbar-visible] { --ms-tabbar-clearance: 76px; }
+  :root { --ms-tabbar-clearance: 0px; --ms-bar-height: 46px; }
+  :root[data-ms-tabbar-visible] { --ms-tabbar-clearance: 0px; }
 
   /* ============ Bottom tab bar ============ */
   [data-ms-tabbar-root] {
@@ -31,7 +31,7 @@ const CSS = `
     bottom: 0;
     z-index: 35;
     box-sizing: border-box;
-    padding: 0 10px calc(env(safe-area-inset-bottom, 0px) + 8px);
+    padding: 0;
     pointer-events: none;
     transform: translateY(120%);
     opacity: 0;
@@ -41,60 +41,130 @@ const CSS = `
   [data-ms-tabbar-root][data-visible] { transform: translateY(0); opacity: 1; }
   [data-ms-tabbar-bar] {
     pointer-events: none;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 2px;
-    max-width: 420px;
-    margin: 0 auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
     box-sizing: border-box;
-    padding: 5px;
-    border-radius: 24px;
+    border-radius: 0;
     background: var(--background);
-    background: color-mix(in oklch, var(--background) 82%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
-    border: 1px solid var(--border);
-    border-color: color-mix(in oklch, var(--border) 72%, transparent);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    background: color-mix(in oklch, var(--background) 86%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border-top: 1px solid var(--border);
+    border-top-color: color-mix(in oklch, var(--border) 50%, transparent);
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    box-shadow: none;
+    padding: 2px 12px env(safe-area-inset-bottom, 0px);
   }
   [data-ms-tabbar-root][data-visible] [data-ms-tabbar-bar] { pointer-events: auto; }
+  [data-ms-tabbar-track] {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+  [data-ms-tab-indicator] {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 25%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 1;
+    transform: translateX(calc(var(--ms-active-index, 0) * 100%));
+    transition: transform 320ms cubic-bezier(0.32, 1.28, 0.56, 1), opacity 180ms ease;
+    will-change: transform;
+  }
+  [data-ms-tab-indicator][data-hidden] { opacity: 0; }
+  [data-ms-tab-indicator-pill] {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 2px;
+    bottom: 2px;
+    border-radius: 12px;
+    background: color-mix(in oklch, var(--foreground) 8%, transparent);
+  }
+  [data-ms-tab-indicator-tick] {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 20px;
+    height: 2px;
+    border-radius: 9999px;
+    background: color-mix(in oklch, var(--foreground) 75%, transparent);
+    transform: translateX(-50%);
+  }
   [data-ms-tab-btn] {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    height: 48px;
+    gap: 0;
+    height: 42px;
     margin: 0;
     padding: 0;
     border: 0;
+    border-radius: 12px;
     background: transparent;
+    box-shadow: none;
     color: var(--muted-foreground);
     font: inherit;
     font-size: 10px;
     font-weight: 500;
     line-height: 1;
-    border-radius: 18px;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: color 160ms ease, background-color 160ms ease, transform 160ms ease;
+    transition: color 180ms ease, opacity 180ms ease, transform 160ms ease;
   }
-  [data-ms-tab-btn] svg { display: block; flex: none; width: 22px; height: 22px; }
-  [data-ms-tab-btn][data-active] {
+  [data-ms-tab-btn]::after {
+    content: "";
+    position: absolute;
+    inset: 2px 6px;
+    border-radius: 12px;
+    pointer-events: none;
+    background: radial-gradient(circle at center, color-mix(in oklch, var(--foreground) 16%, transparent), transparent 70%);
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  [data-ms-tab-btn][data-tapped]::after {
+    animation: ms-tap-pulse 320ms ease-out both;
+  }
+  [data-ms-tab-btn] svg {
+    display: block;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    transition: color 180ms ease;
+  }
+  [data-ms-tab-btn][data-active] { color: var(--foreground); }
+  [data-ms-tab-btn][data-active] svg {
     color: var(--foreground);
-    background: color-mix(in oklch, var(--primary) 12%, transparent);
+    animation: ms-icon-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  [data-ms-tab-btn][data-active] svg { color: var(--primary); }
-  [data-ms-tab-btn]:active { transform: scale(0.93); }
+  [data-ms-tab-btn][data-tapped] svg {
+    animation: ms-icon-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-ms-tab-btn]:active { transform: scale(0.88); }
 
-  /* Keep the home composer and scroll viewport clear of the tab bar. */
-  :root[data-ms-tabbar] [data-testid="root-compose-compact-composer"] {
-    bottom: var(--ms-tabbar-clearance, 0px) !important;
-    transition: bottom 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  /* Universal bottom clearance through bb's own content-shell inset. */
+  :root[data-ms-tabbar-visible] [data-testid="app-layout-content-shell"] {
+    --bb-content-bottom-inset: calc(var(--ms-bar-height, 46px) + env(safe-area-inset-bottom, 0px)) !important;
+    transition: padding-bottom 220ms cubic-bezier(0.32, 0.72, 0, 1);
   }
-  :root[data-ms-tabbar] [data-testid="root-compose-compact-scroll-viewport"] {
-    bottom: var(--ms-tabbar-clearance, 0px) !important;
-    transition: bottom 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  :root[data-ms-tabbar-visible] [data-scroll-footer] > div > div,
+  :root[data-ms-tabbar-visible] [data-scroll-footer] [data-app-composer] {
+    padding-bottom: 8px !important;
+  }
+
+  /* Directional content transition when switching between content tabs. */
+  :root[data-ms-route-enter] [data-testid="app-layout-content-shell"] > main {
+    animation: ms-route-slide 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* ============ More bottom sheet ============ */
@@ -262,16 +332,40 @@ const CSS = `
   @keyframes ms-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
   @keyframes ms-fade-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes ms-fade-out { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes ms-tap-pulse {
+    0% { opacity: 0; transform: scale(0.6); }
+    30% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.08); }
+  }
+  @keyframes ms-icon-pop {
+    0% { transform: scale(0.85); }
+    55% { transform: scale(1.16); }
+    100% { transform: scale(1); }
+  }
+  @keyframes ms-route-slide {
+    from { opacity: 0.72; transform: translateX(var(--ms-slide-from, 0px)); }
+    to { opacity: 1; transform: none; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     [data-ms-tabbar-root],
+    [data-ms-tabbar-bar],
+    [data-ms-tab-indicator],
     [data-ms-tab-btn],
+    [data-ms-tab-btn] svg,
+    [data-ms-tab-btn]::after,
     [data-ms-sheet],
     [data-ms-sheet-backdrop],
     [data-ms-sheet-tile],
     [data-ms-sheet-close] {
       transition: none !important;
-      animation-duration: 1ms !important;
+      animation: none !important;
+    }
+    [data-ms-tab-btn]:active { transform: none !important; }
+    :root[data-ms-route-enter] [data-testid="app-layout-content-shell"] > main {
+      animation: none !important;
+      transform: none !important;
+      opacity: 1 !important;
     }
   }
 
@@ -396,6 +490,17 @@ function isTextEntry(element: Element | null): boolean {
   return editable !== null && editable.getAttribute("contenteditable") !== "false";
 }
 
+const TAB_INDEX: Record<Exclude<ActiveTab, null>, number> = {
+  home: 0,
+  chat: 1,
+  mybb: 2,
+  more: 3,
+};
+
+function tabIndex(tab: ActiveTab): number | null {
+  return tab === null ? null : TAB_INDEX[tab];
+}
+
 function MobileShell() {
   const { values } = useSettings();
   const context = useBbContext();
@@ -412,6 +517,8 @@ function MobileShell() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [hostOverlayOpen, setHostOverlayOpen] = useState(false);
   const [sheetPhase, setSheetPhase] = useState<"closed" | "open" | "closing">("closed");
+  const [pendingTab, setPendingTab] = useState<ActiveTab>(null);
+  const routeSlideTimer = useRef<number | null>(null);
 
   const tabbarEnabled = bottomTabBar && narrow;
   const moreOpen = sheetPhase !== "closed";
@@ -433,7 +540,9 @@ function MobileShell() {
   }, [sheetPhase]);
 
   useEffect(() => {
-    if (!tabbarEnabled) setSheetPhase("closed");
+    if (tabbarEnabled) return;
+    setSheetPhase("closed");
+    setPendingTab(null);
   }, [tabbarEnabled]);
 
   // Root attributes drive the phone-only stylesheet.
@@ -517,26 +626,33 @@ function MobileShell() {
 
   const panel = context.experimental_pluginPanel;
   const isSettingsPath = pathname.startsWith("/settings");
-  const inChatSession =
-    panel?.pluginId === "my-chat" && panel.subPath.startsWith("t/");
 
   const tabbarVisible =
     tabbarEnabled &&
-    context.threadId === null &&
-    !inChatSession &&
     !focusInInput &&
     !keyboardOpen &&
     !hostOverlayOpen &&
     !moreOpen;
 
-  // The clearance custom property lets Home, my-chat and my-bb stay above the bar.
+  // Clearance is handled by app-layout-content-shell; keep the legacy var at 0.
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--ms-tabbar-clearance", tabbarVisible ? "76px" : "0px");
+    root.style.setProperty("--ms-tabbar-clearance", "0px");
     return () => {
       root.style.removeProperty("--ms-tabbar-clearance");
     };
-  }, [tabbarVisible]);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (routeSlideTimer.current !== null) {
+        window.clearTimeout(routeSlideTimer.current);
+      }
+      const root = document.documentElement;
+      root.removeAttribute("data-ms-route-enter");
+      root.style.removeProperty("--ms-slide-from");
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -563,27 +679,72 @@ function MobileShell() {
             ? "home"
             : null;
 
+  // Clear the optimistic selection once bb's route catches up (or after a short fallback).
+  useEffect(() => {
+    if (pendingTab === null) return;
+    if (activeTab === pendingTab) {
+      setPendingTab(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setPendingTab(null), 350);
+    return () => window.clearTimeout(timer);
+  }, [pendingTab, activeTab]);
+
+  const displayTab = pendingTab ?? activeTab;
+
+  const triggerRouteSlide = (fromIdx: number | null, toIdx: number) => {
+    if (fromIdx === null || fromIdx === toIdx) return;
+    if (fromIdx > 2 || toIdx > 2) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const root = document.documentElement;
+    const dir = toIdx > fromIdx ? 1 : -1;
+    root.style.setProperty("--ms-slide-from", `${dir * 12}px`);
+    root.removeAttribute("data-ms-route-enter");
+    void root.offsetWidth;
+    root.setAttribute("data-ms-route-enter", "");
+    if (routeSlideTimer.current !== null) {
+      window.clearTimeout(routeSlideTimer.current);
+    }
+    routeSlideTimer.current = window.setTimeout(() => {
+      root.removeAttribute("data-ms-route-enter");
+      routeSlideTimer.current = null;
+    }, 240);
+  };
+
+  const beginTabPress = (next: Exclude<ActiveTab, null>) => {
+    const current = pendingTab ?? activeTab;
+    triggerRouteSlide(tabIndex(current), TAB_INDEX[next]);
+    setPendingTab(next);
+  };
+
   const goHome = () => {
+    beginTabPress("home");
     const clicked = clickRailButton("Home");
     closeMobileSidebar();
     if (!clicked) navigate.toCompose();
   };
 
   const goChat = () => {
+    beginTabPress("chat");
     const clicked = clickRailButton("Chat");
     closeMobileSidebar();
     if (!clicked) pushRoute("/plugins/my-chat/chats");
   };
 
   const goMyBb = () => {
+    beginTabPress("mybb");
     const clicked = clickRailButton("My BB");
     closeMobileSidebar();
     if (!clicked) pushRoute("/plugins/my-bb/setup");
   };
 
   const onMore = () => {
-    if (moreOpen) closeSheet();
-    else openSheet();
+    if (moreOpen) {
+      closeSheet();
+    } else {
+      beginTabPress("more");
+      openSheet();
+    }
   };
 
   const runTile = (id: MoreTileId) => {
@@ -628,7 +789,7 @@ function MobileShell() {
       {tabbarEnabled ? (
         <BottomTabBar
           visible={tabbarVisible}
-          active={activeTab}
+          active={displayTab}
           moreOpen={moreOpen}
           onHome={goHome}
           onChat={goChat}
@@ -663,7 +824,9 @@ export default definePluginApp((app) => {
         root.removeAttribute("data-ms-wide-sidebar");
         root.removeAttribute("data-ms-pill-composer");
         root.removeAttribute("data-ms-floating-header");
+        root.removeAttribute("data-ms-route-enter");
         root.style.removeProperty("--ms-tabbar-clearance");
+        root.style.removeProperty("--ms-slide-from");
       };
     },
   });

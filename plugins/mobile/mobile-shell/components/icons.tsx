@@ -9,7 +9,8 @@ function Icon({
   size = 22,
   className,
   children,
-}: IconProps & { children: ReactNode }) {
+  strokeWidth = 1.8,
+}: IconProps & { children: ReactNode; strokeWidth?: number }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -17,7 +18,7 @@ function Icon({
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -30,7 +31,7 @@ function Icon({
 
 export function HouseIcon(props: IconProps) {
   return (
-    <Icon {...props}>
+    <Icon {...props} strokeWidth={1.75}>
       <path d="M3 10.5 12 3l9 7.5" />
       <path d="M5.5 9.5V20a1 1 0 0 0 1 1h4v-5.5h3V21h4a1 1 0 0 0 1-1V9.5" />
     </Icon>
@@ -38,10 +39,60 @@ export function HouseIcon(props: IconProps) {
 }
 
 export function ChatIcon(props: IconProps) {
+  const size = props.size ?? 22;
   return (
-    <Icon {...props}>
-      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-    </Icon>
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={props.className}
+    >
+      <path d="M14 9a2 2 0 0 1-2 2H7l-3.5 3V5a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2z" />
+      <path d="M17.5 9h1a2 2 0 0 1 2 2v10L17 18h-6a2 2 0 0 1-2-2v-1" />
+    </svg>
+  );
+}
+
+export function MyBbIcon(props: IconProps) {
+  const size = props.size ?? 22;
+  return (
+    <svg
+      viewBox="-8 -39 507 507"
+      width={size}
+      height={size}
+      fill="currentColor"
+      aria-hidden="true"
+      className={props.className}
+    >
+      <path
+        fillRule="evenodd"
+        d="M243.173 132.901C209.16 110.325 161.732 109.355 117.39 127.537L138.53 49.419C143.962 29.344 132.062 8.673 111.974 3.291 91.943-2.077 71.348 9.793 65.95 29.816L8.449 243.115 8.431 243.11C-5.35 287.398 2.824 332.057 34.741 360.27 81.38 401.497 162.048 392.94 221.66 343.061 226.111 349.8 231.053 354.963 237.39 360.565 287.404 404.775 376.886 391.327 437.242 330.885 497.598 270.443 506.288 185.578 456.275 141.368 422.463 111.479 370.582 107.952 321.904 127.469L342.81 49.115C348.113 29.238 336.312 8.822 316.441 3.498 296.555-1.831 276.113 9.971 270.785 29.857L243.173 132.901ZM279.815 258.612C282.467 247.201 289.832 224.61 297.282 213.521 323.555 175.201 369.028 158.632 398.847 176.515 428.666 194.398 431.54 239.961 405.266 278.281L404.647 279.174C378.283 316.857 333.288 333.029 303.702 315.286 285.262 304.227 277.126 282.582 279.815 258.612ZM219.168 226.258C218.73 242.98 212.813 261.289 201.226 278.189L200.608 279.083C174.244 316.766 129.249 332.936 99.663 315.193 70.077 297.449 67.626 251.559 93.243 213.428 119.516 175.108 164.988 158.541 194.807 176.423 210.476 185.82 218.698 206.643 219.168 226.258Z"
+      />
+    </svg>
+  );
+}
+
+export function MoreDotsIcon(props: IconProps) {
+  const size = props.size ?? 22;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="currentColor"
+      aria-hidden="true"
+      className={props.className}
+    >
+      <circle cx="5" cy="12" r="1.75" />
+      <circle cx="12" cy="12" r="1.75" />
+      <circle cx="19" cy="12" r="1.75" />
+    </svg>
   );
 }
 
@@ -171,8 +222,9 @@ export function CompassIcon(props: IconProps) {
 }
 
 export function CloseIcon(props: IconProps) {
+  const size = props.size ?? 18;
   return (
-    <Icon size={props.size ?? 18} {...props}>
+    <Icon size={size} className={props.className}>
       <path d="M6 6l12 12" />
       <path d="M18 6 6 18" />
     </Icon>
