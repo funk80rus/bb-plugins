@@ -21,6 +21,7 @@ Personal collection of plugins for [BB](https://getbb.app), organized by functio
 |---|---|---|---|
 | **Mobile Composer** | `mobile-composer` | Move composer pickers behind a gear button and full-screen menu on phone screens. | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin mobile-composer` |
 | **Mobile Thread Menu** | `mobile-thread-menu` | Show Mark as done and Restore to Focus actions in the open session header menu on phones. | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin mobile-thread-menu` |
+| **Mobile Shell** | `mobile-shell` | Add an iOS-style bottom navigation bar, wider sidebar, compact pill composer, and clean floating header on phones. | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin mobile-shell` |
 
 ### Safety (`plugins/safety/`)
 | Plugin | ID | Description | Install |

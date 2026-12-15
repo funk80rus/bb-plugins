@@ -28,6 +28,10 @@
       "source": "./plugins/mobile/mobile-thread-menu"
     },
     {
+      "name": "mobile-shell",
+      "source": "./plugins/mobile/mobile-shell"
+    },
+    {
       "name": "approval-explainer",
       "source": "./plugins/safety/approval-explainer"
     },

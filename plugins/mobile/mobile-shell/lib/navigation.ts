@@ -1,0 +1,40 @@
+/** Click a button in bb's own nav rail by its visible label (aria-label). */
+export function clickRailButton(label: string): boolean {
+  const rail = document.querySelector('[data-testid="app-nav-rail"]');
+  if (!rail) return false;
+  const buttons = Array.from(rail.querySelectorAll<HTMLButtonElement>("button"));
+  for (const button of buttons) {
+    const aria = button.getAttribute("aria-label") ?? "";
+    if (aria === label || aria.startsWith(`${label} (`) || aria.startsWith(`${label} `)) {
+      button.click();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Close the mobile sidebar drawer if it is open. */
+export function closeMobileSidebar(): void {
+  if (!document.querySelector('main[data-sidebar-shelf="open"]')) return;
+  const backdrop = document.querySelector<HTMLElement>(
+    "[data-sidebar-mobile-backdrop], [data-testid=\"sidebar-mobile-backdrop\"]",
+  );
+  backdrop?.click();
+}
+
+/**
+ * Push a route and notify React Router's history listener, so navigation to
+ * another plugin's panel stays inside the SPA without a page reload.
+ */
+export function pushRoute(path: string): void {
+  if (window.location.pathname === path) return;
+  const current = (window.history.state ?? {}) as { idx?: unknown };
+  const idx = typeof current.idx === "number" ? current.idx + 1 : 0;
+  const state = {
+    usr: null,
+    key: Math.random().toString(36).slice(2, 10),
+    idx,
+  };
+  window.history.pushState(state, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate", { state }));
+}
