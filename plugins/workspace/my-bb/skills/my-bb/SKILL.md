@@ -67,22 +67,30 @@ schedule. Give it a rare one as a backup, then:
 bb my-bb after-update <automation-id> on|off
 ```
 
-## Model and interval of an automation
+## Model, permissions and interval of an automation
 
-My BB → Automations lets the user pick each automation's model and set an
-"every N minutes or hours" interval (saved as cron in the automation's
-timezone). An agent automation keeps its model in its own fields. A script
-picks no model, so a script that starts agent threads must take the model from
-these variables and pass them to `bb thread spawn` as `--provider`, `--model`,
-`--reasoning-level` and `--service-tier`, skipping empty ones:
+My BB → Automations lets the user pick each automation's model and permission
+mode, and set an "every N minutes or hours" interval (saved as cron in the
+automation's timezone). An agent automation keeps its model and permission mode
+in its own fields. A script picks no model, so a script that starts agent
+threads must take both from these variables and pass them to `bb thread spawn`
+as `--provider`, `--model`, `--reasoning-level`, `--service-tier` and
+`--permission-mode`:
 
 ```
 BB_AUTOMATION_PROVIDER  BB_AUTOMATION_MODEL
 BB_AUTOMATION_REASONING BB_AUTOMATION_SERVICE_TIER
+BB_AUTOMATION_PERMISSION_MODE
 ```
 
-Set the first three when you create it (`--env-json`), so the model picker
-appears in My BB. Without them My BB shows no picker for that script.
+Skip the empty ones, except `--permission-mode`. Providers support different
+modes (OpenCode has no `auto`), and an unsupported one fails the spawn. So
+never hard-code it: use the variable when the provider lists that mode in
+`bb provider list --json` (`capabilities.permissionModes`), else `auto` when
+listed, else `accept-edits`.
+
+Set the first three when you create it (`--env-json`), so the pickers appear in
+My BB. Without them My BB shows no picker for that script.
 
 ## Change log
 

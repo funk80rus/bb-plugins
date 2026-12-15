@@ -8,8 +8,8 @@ Sidebar page with your whole bb setup.
 - `components/mcp-connections.tsx`: the MCP servers connected to bb, read and
   switched through the RPC of bb's own MCP connections plugin.
 - `components/automations.tsx`: the same for bb's own Automations plugin.
-  `components/automation-settings.tsx` changes an automation's model (bb's own
-  model picker) and its "every N minutes or hours" interval (`lib/interval.ts`
+  `components/automation-settings.tsx` changes an automation's model and
+  permission mode (bb's own pickers) and its "every N minutes or hours" interval (`lib/interval.ts`
   turns it into cron). A script automation gets its model through the
   `BB_AUTOMATION_*` variables described in the my-bb skill.
 - `lib/after-update.ts`: starts chosen automations when bb comes back with a new
