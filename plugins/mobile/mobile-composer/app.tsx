@@ -29,8 +29,32 @@ const STYLE_ID = "mobile-composer-css";
 const CSS = `
 @media ${MOBILE} {
   :is(:root[data-mc-on], #mc) :is(${FOOTER}):not([${OPEN}]) { display: none !important; }
-  :is(:root[data-mc-on], #mc) [data-promptbox-shell]:has([${OPEN}]) { container-type: normal !important; }
-  :is(:root[data-mc-on], #mc) *:has([${OPEN}]) { transform: none !important; translate: none !important; scale: none !important; rotate: none !important; will-change: auto !important; contain: none !important; filter: none !important; backdrop-filter: none !important; z-index: auto !important; isolation: auto !important; }
+  /* Clear every stacking-context & containing-block property on ancestors of the
+     open sheet — including container-type: size/inline-size on thread/split wrappers
+     and sticky positioning on [data-scroll-footer] (which creates a stacking context
+     on iOS Safari/WebKit) — so [${OPEN}] (z-index: 45) paints cleanly above the
+     portaled backdrop (z-index: 44) and fixed bottom tab bar (z-index: 41). */
+  :is(:root[data-mc-on], #mc) *:has([${OPEN}]) {
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    rotate: none !important;
+    will-change: auto !important;
+    contain: none !important;
+    container-type: normal !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    clip-path: none !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+    perspective: none !important;
+    z-index: auto !important;
+    isolation: auto !important;
+  }
+  :is(:root[data-mc-on], #mc) [data-scroll-footer]:has([${OPEN}]) {
+    position: relative !important;
+  }
 
   :is(:root[data-mc-on], #mc) [data-mc-backdrop] {
     position: fixed !important; inset: 0 !important; z-index: 44 !important;
