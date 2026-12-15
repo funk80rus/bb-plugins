@@ -1,0 +1,102 @@
+---
+name: my-bb
+description: Change the look or layout of the user's bb or of an installed bb plugin so that each change gets an on/off switch in My BB, and log customizations. Use before restyling, hiding, moving or resizing anything in bb's interface, and after you change this bb for the user, such as installing or removing a plugin or skill, switching or authoring a theme, or changing layout, shortcuts, settings or custom instructions. Also use when the user asks what they have customized in bb, or wants a change switched off.
+---
+
+# My BB
+
+My BB (sidebar page) shows the user's plugins, skills and interface changes
+live from bb, plus a change log.
+
+## Interface changes get a switch
+
+Every interface change must appear as a switch under My BB → Interface:
+**General** for bb itself and the plugins that ship with it, **Plugins** for
+plugins the user installed. Use the first way that fits:
+
+1. **A bb setting or shortcut** (`bb settings ui set …`): just set it. It shows
+   up by itself under General. Then log it.
+2. **A setting of an installed plugin** (`bb plugin config <id> set …`): just
+   set it. It shows up by itself under Plugins. Then log it.
+3. **Anything else visual:** add CSS. This also logs the change, so do not log
+   it again.
+
+   ```
+   bb my-bb add-style "Narrower sidebar rows" --css '<css>' --details "Rows are 28px high"
+   bb my-bb add-style "Square user bubbles" --plugin beautiful-chat --css '<css>'
+   ```
+
+One change per style, so each can be switched alone. Inspect the live page for
+selectors, and prefer stable attributes over generated class names. Do not edit
+an installed plugin's files: an update overwrites them, and there is no switch.
+If CSS cannot do it, tell the user before choosing another way.
+
+```
+bb my-bb interface                    # ids, and what is on or off
+bb my-bb switch <id> on|off
+bb my-bb remove-style <style:id>      # deletes it for good
+```
+
+Off puts bb's default back and keeps the user's value for switching on again.
+Theme and custom instructions have their own controls on the General page.
+
+## The user's skills
+
+Save a version before you edit or replace a skill the user owns, so they can
+roll it back in My BB → My skills. A plugin's skills have no versions.
+
+```
+bb my-bb save-version <skill-name>
+```
+
+Do not delete a skill's folder yourself: the trash button in My BB keeps it
+restorable. Ask the user to press it.
+
+## The user's agents
+
+Roles belong to the Agent Roles plugin; My BB → Agents shows the same ones. The
+user picks one with `@` in a message. To hand work to a role, use `bb role`
+(see the agent-roles skill).
+
+## Automations after a bb update
+
+An automation that must run only when bb was updated does not need a frequent
+schedule. Give it a rare one as a backup, then:
+
+```
+bb my-bb after-update <automation-id> on|off
+```
+
+## Model and interval of an automation
+
+My BB → Automations lets the user pick each automation's model and set an
+"every N minutes or hours" interval (saved as cron in the automation's
+timezone). An agent automation keeps its model in its own fields. A script
+picks no model, so a script that starts agent threads must take the model from
+these variables and pass them to `bb thread spawn` as `--provider`, `--model`,
+`--reasoning-level` and `--service-tier`, skipping empty ones:
+
+```
+BB_AUTOMATION_PROVIDER  BB_AUTOMATION_MODEL
+BB_AUTOMATION_REASONING BB_AUTOMATION_SERVICE_TIER
+```
+
+Set the first three when you create it (`--env-json`), so the model picker
+appears in My BB. Without them My BB shows no picker for that script.
+
+## Change log
+
+The log adds what bb cannot know: what was done and why. After any other
+customization works, log it once:
+
+```
+bb my-bb log "Added the My BB page" --details "Plugin my-bb. Source: <path>. Undo: bb plugin disable my-bb"
+```
+
+- Write the title in the user's language, as one outcome.
+- In `--details`, give where the change lives and how to undo it.
+- Never put secrets in the log.
+- Log finished changes only, not experiments you reverted.
+
+`bb my-bb list` prints the latest 50 entries. `bb my-bb remove <id>` deletes an
+entry; it does not undo the change itself.

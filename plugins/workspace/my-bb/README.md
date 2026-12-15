@@ -1,0 +1,30 @@
+# My BB
+
+Sidebar page with your whole bb setup.
+
+- `server.ts`: change log, notes, setup export, and the `bb my-bb` CLI.
+- `components/`: the page and its sidebar (`sections.tsx`). Plugins, skills,
+  themes and layout are read and changed through the bb SDK.
+- `components/mcp-connections.tsx`: the MCP servers connected to bb, read and
+  switched through the RPC of bb's own MCP connections plugin.
+- `components/automations.tsx`: the same for bb's own Automations plugin.
+  `components/automation-settings.tsx` changes an automation's model (bb's own
+  model picker) and its "every N minutes or hours" interval (`lib/interval.ts`
+  turns it into cron). A script automation gets its model through the
+  `BB_AUTOMATION_*` variables described in the my-bb skill.
+- `lib/after-update.ts`: starts chosen automations when bb comes back with a new
+  version (`bb my-bb after-update <id> on`).
+- `lib/roles.ts`: shows and edits the roles and teams of the Agent Roles plugin
+  through its RPC, and the `@` mention that gives a thread a role.
+- `lib/skill-switch.ts`: a switched-off skill is moved to `skills-disabled`.
+- `lib/skill-store.ts`: saved versions (last 20 per skill) and the trash, as plain
+  folders in `~/.agents/skills-backups`.
+- `lib/skill-github.ts`: installs and updates skills from public GitHub
+  repositories; `lib/skill-sources.ts` remembers where each one came from.
+- `lib/tokens.ts`: the estimate of what a skill adds to every thread.
+- `lib/interface-changes.ts`: interface changes as switches. The list comes from
+  bb's live settings plus CSS styles stored here; switched-off values are kept in
+  plugin storage. `ActiveStyles` applies the styles in every bb window.
+- `skills/my-bb/`: tells agents to log what they customize.
+
+Develop: `npm install --include=dev`, `bb plugin dev`, `npm run typecheck`.

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://getbb.app/schemas/plugins.schema.json",
+  "schemaVersion": 1,
+  "name": "funk80rus-bb-plugins",
+  "plugins": [
+    {
+      "name": "my-bb",
+      "source": "./plugins/workspace/my-bb"
+    },
+    {
+      "name": "focus-hub",
+      "source": "./plugins/workspace/focus-hub"
+    },
+    {
+      "name": "my-chat",
+      "source": "./plugins/workspace/my-chat"
+    },
+    {
+      "name": "image-canvas",
+      "source": "./plugins/creative/image-canvas"
+    },
+    {
+      "name": "mobile-composer",
+      "source": "./plugins/mobile/mobile-composer"
+    },
+    {
+      "name": "mobile-thread-menu",
+      "source": "./plugins/mobile/mobile-thread-menu"
+    },
+    {
+      "name": "approval-explainer",
+      "source": "./plugins/safety/approval-explainer"
+    },
+    {
+      "name": "marketplace-links",
+      "source": "./plugins/discovery/marketplace-links"
+    },
+    {
+      "name": "crossroads",
+      "source": "./plugins/discovery/crossroads"
+    }
+  ]
+}

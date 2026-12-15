@@ -1,0 +1,811 @@
+// My BB backend: the change log, per-item notes, and the setup export.
+// Everything else on the page reads and writes bb directly through the SDK.
+import { randomUUID } from "node:crypto";
+import {
+  PluginCliError,
+  cliCommand,
+  defineCli,
+  defineRpcContract,
+  type BbPluginApi,
+} from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { createAfterUpdate } from "./lib/after-update";
+import {
+  createRoles,
+  roleInputSchema,
+  rolesOverviewSchema,
+  startSchema,
+  teamInputSchema,
+} from "./lib/roles";
+import {
+  createInterfaceChanges,
+  interfaceChangeSchema,
+  styleInputSchema,
+} from "./lib/interface-changes";
+import { canSwitchSkill, changedPreferences, isMine } from "./lib/setup";
+import { fileChangeSchema } from "./lib/skill-files";
+import { listSkillFacts, skillFactsSchema } from "./lib/skill-facts";
+import {
+  checkoutSchema,
+  createSkillGithub,
+  reviewSchema,
+} from "./lib/skill-github";
+import {
+  createSkillStore,
+  trashedSkillSchema,
+  versionSchema,
+} from "./lib/skill-store";
+import {
+  createSkillSwitch,
+  disabledSkillSchema,
+  listBbSkills,
+} from "./lib/skill-switch";
+import { readTracesSummary, tracesSummarySchema } from "./lib/traces";
+
+const changeSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  details: z.string(),
+  threadId: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type Change = z.infer<typeof changeSchema>;
+
+const shortcutSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("my-bb"), path: z.string().min(1).max(100) }),
+  z.object({ kind: z.literal("settings"), section: z.string().min(1).max(100) }),
+  z.object({ kind: z.literal("plugin"), pluginId: z.string().min(1).max(120) }),
+]);
+export type OverviewShortcut = z.infer<typeof shortcutSchema>;
+
+const DEFAULT_SHORTCUTS: OverviewShortcut[] = [
+  { kind: "settings", section: "providers" },
+  { kind: "settings", section: "appearance" },
+  { kind: "settings", section: "keyboard" },
+  { kind: "my-bb", path: "agents" },
+  { kind: "my-bb", path: "mcp" },
+  { kind: "my-bb", path: "automations" },
+];
+
+const titleSchema = z.string().trim().min(1).max(200);
+const detailsSchema = z.string().trim().max(2000);
+const MAX_CHANGES = 500;
+const skillInput = z.object({ filePath: z.string().min(1).max(4096) });
+const foundSkillInput = z.object({ id: z.string(), path: z.string() });
+const okSchema = z.object({ ok: z.literal(true) });
+const ok = { ok: true as const };
+
+export const rpcContract = defineRpcContract({
+  state: {
+    input: z.null(),
+    output: z.object({
+      changes: z.array(changeSchema),
+      notes: z.record(z.string(), z.string()),
+      shortcuts: z.array(shortcutSchema),
+    }),
+  },
+  set_shortcuts: {
+    input: z.object({
+      shortcuts: z.array(shortcutSchema).max(40),
+    }),
+    output: okSchema,
+  },
+  add_change: {
+    input: z.object({ title: titleSchema, details: detailsSchema }),
+    output: changeSchema,
+  },
+  remove_change: {
+    input: z.object({ id: z.string() }),
+    output: z.object({ removed: z.boolean() }),
+  },
+  set_note: {
+    input: z.object({
+      key: z.string().min(1).max(300),
+      text: z.string().trim().max(500),
+    }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  interface_changes: {
+    input: z.null(),
+    output: z.array(interfaceChangeSchema),
+  },
+  toggle_interface_change: {
+    input: z.object({ id: z.string().min(1).max(500), on: z.boolean() }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  forget_interface_change: {
+    input: z.object({ id: z.string().min(1).max(500) }),
+    output: z.object({ removed: z.boolean() }),
+  },
+  active_css: {
+    input: z.null(),
+    output: z.object({ css: z.string() }),
+  },
+  roles: { input: z.null(), output: rolesOverviewSchema },
+  save_role: {
+    input: roleInputSchema,
+    output: z.object({ ok: z.literal(true) }),
+  },
+  delete_role: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  create_team: {
+    input: teamInputSchema,
+    output: z.object({ ok: z.literal(true) }),
+  },
+  delete_team: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  start_role: {
+    input: startSchema,
+    output: z.object({ threadId: z.string() }),
+  },
+  run_team: {
+    input: startSchema,
+    output: z.object({ ok: z.literal(true) }),
+  },
+  disabled_skills: { input: z.null(), output: z.array(disabledSkillSchema) },
+  set_skill: {
+    input: z.object({ filePath: z.string().min(1).max(4096), on: z.boolean() }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  set_skill_group: {
+    input: z.object({
+      filePaths: z.array(z.string().min(1).max(4096)).min(1).max(1000),
+      on: z.boolean(),
+    }),
+    output: okSchema,
+  },
+  /** Skills the user starred; the page decides what identifies a skill. */
+  favorite_skills: { input: z.null(), output: z.array(z.string()) },
+  set_favorite_skill: {
+    input: z.object({ key: z.string().min(1).max(4096), on: z.boolean() }),
+    output: okSchema,
+  },
+  skill_facts: { input: z.null(), output: z.array(skillFactsSchema) },
+  read_skill: {
+    input: skillInput,
+    output: z.object({ content: z.string(), revision: z.string() }),
+  },
+  save_skill: {
+    input: skillInput.extend({
+      content: z.string().min(1).max(500_000),
+      revision: z.string(),
+    }),
+    output: okSchema,
+  },
+  skill_versions: { input: skillInput, output: z.array(versionSchema) },
+  diff_skill_version: {
+    input: skillInput.extend({ id: z.string() }),
+    output: z.array(fileChangeSchema),
+  },
+  restore_skill_version: {
+    input: skillInput.extend({ id: z.string() }),
+    output: okSchema,
+  },
+  trashed_skills: { input: z.null(), output: z.array(trashedSkillSchema) },
+  trash_skill: { input: skillInput, output: okSchema },
+  restore_trashed_skill: {
+    input: z.object({ id: z.string() }),
+    output: okSchema,
+  },
+  delete_trashed_skill: {
+    input: z.object({ id: z.string() }),
+    output: okSchema,
+  },
+  /** Downloads a repository to look at, by link or for a linked skill. */
+  open_github: {
+    input: z.union([z.object({ link: z.string().min(1).max(2000) }), skillInput]),
+    output: checkoutSchema,
+  },
+  close_github: { input: z.object({ id: z.string() }), output: okSchema },
+  review_github: { input: foundSkillInput, output: reviewSchema },
+  install_github: { input: foundSkillInput, output: okSchema },
+  check_github: {
+    input: z.null(),
+    output: z.object({ updates: z.number(), problems: z.array(z.string()) }),
+  },
+  after_update: {
+    input: z.null(),
+    output: z.object({ automationIds: z.array(z.string()) }),
+  },
+  traces_summary: {
+    input: z.null(),
+    output: tracesSummarySchema,
+  },
+  export_setup: {
+    input: z.null(),
+    output: z.object({ json: z.string() }),
+  },
+});
+
+export default function plugin(bb: BbPluginApi) {
+  const interfaceChanges = createInterfaceChanges(bb);
+  const afterUpdate = createAfterUpdate(bb);
+  const roles = createRoles(bb);
+  const skillSwitch = createSkillSwitch(bb);
+  const skillStore = createSkillStore(bb, skillSwitch);
+  const skillGithub = createSkillGithub(bb, skillSwitch, skillStore);
+  const readChanges = async () =>
+    (await bb.storage.kv.get<Change[]>("changes")) ?? [];
+  const readNotes = async () =>
+    (await bb.storage.kv.get<Record<string, string>>("notes")) ?? {};
+
+  const readFavorites = async () =>
+    (await bb.storage.kv.get<string[]>("favoriteSkills")) ?? [];
+
+  const readShortcuts = async (): Promise<OverviewShortcut[]> => {
+    const raw = await bb.storage.kv.get<unknown>("overviewShortcuts");
+    if (raw === undefined || raw === null) return DEFAULT_SHORTCUTS;
+    const parsed = z.array(shortcutSchema).safeParse(raw);
+    return parsed.success ? parsed.data : DEFAULT_SHORTCUTS;
+  };
+
+  // Each value is one JSON row, so writes run one at a time.
+  let queue: Promise<unknown> = Promise.resolve();
+  function serialize<T>(work: () => Promise<T>): Promise<T> {
+    const result = queue.then(work, work);
+    queue = result.catch(() => undefined);
+    return result;
+  }
+  const changed = () => bb.realtime.publish("changed", null);
+
+  /** One change at a time; tells open pages when it is done. */
+  const change = (work: () => Promise<unknown>) =>
+    serialize(async () => {
+      try {
+        await work();
+      } finally {
+        changed();
+      }
+      return ok;
+    });
+
+  const addChange = (title: string, details: string, threadId: string | null) =>
+    serialize(async () => {
+      const changes = await readChanges();
+      if (changes.length >= MAX_CHANGES) {
+        throw new Error(
+          `The change log is full (${MAX_CHANGES} entries). Remove old entries first.`,
+        );
+      }
+      const change: Change = {
+        id: randomUUID().slice(0, 8),
+        title,
+        details,
+        threadId,
+        createdAt: new Date().toISOString(),
+      };
+      await bb.storage.kv.set("changes", [change, ...changes]);
+      changed();
+      return change;
+    });
+
+  const removeChange = (id: string) =>
+    serialize(async () => {
+      const changes = await readChanges();
+      const rest = changes.filter((change) => change.id !== id);
+      if (rest.length === changes.length) return false;
+      await bb.storage.kv.set("changes", rest);
+      changed();
+      return true;
+    });
+
+  const toggleChange = (id: string, on: boolean) =>
+    serialize(async () => {
+      const found = await interfaceChanges.toggle(id, on);
+      changed();
+      return found;
+    });
+  const forgetChange = (id: string) =>
+    serialize(async () => {
+      const removed = await interfaceChanges.forget(id);
+      changed();
+      return removed;
+    });
+
+  async function exportSetup(): Promise<string> {
+    const projects = await bb.sdk.projects.list({ includePersonal: true });
+    const personal = projects.find((project) => project.kind === "personal");
+    const [plugins, skills, theme, preferences, config, changes, notes] =
+      await Promise.all([
+        bb.sdk.plugins.list(),
+        personal === undefined
+          ? { skills: [] }
+          : bb.sdk.skills.list({ projectId: personal.id, environmentId: null }),
+        bb.sdk.theme.get(),
+        bb.sdk.system.uiPreferences.list(),
+        bb.sdk.system.config(),
+        readChanges(),
+        readNotes(),
+      ]);
+    const pluginEntries = await Promise.all(
+      plugins.plugins.map(async (plugin) => {
+        const settings: Record<string, unknown> = {};
+        if (plugin.hasSettings && plugin.enabled) {
+          // A plugin that failed to load has no readable settings.
+          const response = await bb.sdk.plugins
+            .getSettings({ pluginId: plugin.id })
+            .catch(() => null);
+          for (const [key, field] of Object.entries(response?.schema ?? {})) {
+            if (field.type === "string" && field.secret) continue;
+            const value = response?.values[key];
+            if (
+              value !== undefined &&
+              JSON.stringify(value) !== JSON.stringify(field.default)
+            ) {
+              settings[key] = value;
+            }
+          }
+        }
+        return {
+          id: plugin.id,
+          source: plugin.source,
+          version: plugin.version,
+          enabled: plugin.enabled,
+          installedByYou: isMine(plugin),
+          changedSettings: settings,
+        };
+      }),
+    );
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        plugins: pluginEntries,
+        skills: skills.skills
+          .filter((skill) => skill.pluginId === null)
+          .map(({ name, scope, filePath, registrySkillId }) => ({
+            name,
+            scope,
+            filePath,
+            registrySkillId,
+          })),
+        theme: {
+          themeId: theme.themeId,
+          faviconColor: theme.faviconColor,
+          customCss: theme.customCss,
+        },
+        layout: Object.fromEntries(
+          changedPreferences(preferences.preferences).map((item) => [
+            item.key,
+            item.value,
+          ]),
+        ),
+        generalSettings: config.generalSettings,
+        experiments: config.experiments,
+        keyboardOverrides: config.keybindingOverrides,
+        styles: await interfaceChanges.readStyles(),
+        switchedOff: await interfaceChanges.readParked(),
+        changes,
+        notes,
+      },
+      null,
+      2,
+    );
+  }
+
+  bb.rpc.register(rpcContract, {
+    state: async () => ({
+      changes: await readChanges(),
+      notes: await readNotes(),
+      shortcuts: await readShortcuts(),
+    }),
+    set_shortcuts: ({ shortcuts }) =>
+      change(async () => {
+        const seen = new Set<string>();
+        const unique: OverviewShortcut[] = [];
+        for (const item of shortcuts) {
+          const key =
+            item.kind === "my-bb"
+              ? `my-bb:${item.path}`
+              : item.kind === "settings"
+                ? `settings:${item.section}`
+                : `plugin:${item.pluginId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          unique.push(item);
+        }
+        await bb.storage.kv.set("overviewShortcuts", unique);
+      }),
+    add_change: ({ title, details }) => addChange(title, details, null),
+    remove_change: async ({ id }) => ({ removed: await removeChange(id) }),
+    set_note: ({ key, text }) =>
+      serialize(async () => {
+        const { [key]: _previous, ...notes } = await readNotes();
+        await bb.storage.kv.set(
+          "notes",
+          text === "" ? notes : { ...notes, [key]: text },
+        );
+        changed();
+        return { ok: true as const };
+      }),
+    interface_changes: () => interfaceChanges.list(),
+    toggle_interface_change: async ({ id, on }) => {
+      if (!(await toggleChange(id, on))) {
+        throw new Error("This change is no longer in bb. Reload the page.");
+      }
+      return { ok: true as const };
+    },
+    forget_interface_change: async ({ id }) => ({
+      removed: await forgetChange(id),
+    }),
+    active_css: async () => ({ css: await interfaceChanges.activeCss() }),
+    roles: () => roles.overview(),
+    save_role: (input) =>
+      serialize(async () => {
+        await roles.save(input);
+        return { ok: true as const };
+      }),
+    delete_role: ({ id }) =>
+      serialize(async () => {
+        await roles.remove(id);
+        return { ok: true as const };
+      }),
+    create_team: (input) =>
+      serialize(async () => {
+        await roles.createTeam(input);
+        return { ok: true as const };
+      }),
+    delete_team: ({ id }) =>
+      serialize(async () => {
+        await roles.removeTeam(id);
+        return { ok: true as const };
+      }),
+    start_role: (input) => roles.start(input),
+    run_team: async (input) => {
+      await roles.runTeam(input);
+      return { ok: true as const };
+    },
+    disabled_skills: () => skillSwitch.list(),
+    set_skill: ({ filePath, on }) =>
+      change(() => skillSwitch.set(filePath, on)),
+    set_skill_group: ({ filePaths, on }) =>
+      change(() => skillSwitch.setGroup(filePaths, on)),
+    favorite_skills: readFavorites,
+    set_favorite_skill: ({ key, on }) =>
+      change(async () => {
+        const rest = (await readFavorites()).filter((item) => item !== key);
+        await bb.storage.kv.set("favoriteSkills", on ? [...rest, key] : rest);
+      }),
+    skill_facts: () => listSkillFacts(bb, skillSwitch, skillStore),
+    read_skill: ({ filePath }) => skillStore.read(filePath),
+    save_skill: ({ filePath, content, revision }) =>
+      change(() => skillStore.save(filePath, content, revision)),
+    skill_versions: ({ filePath }) => skillStore.versions(filePath),
+    diff_skill_version: ({ filePath, id }) =>
+      skillStore.diffVersion(filePath, id),
+    restore_skill_version: ({ filePath, id }) =>
+      change(() => skillStore.restoreVersion(filePath, id)),
+    trashed_skills: () => skillStore.trash(),
+    trash_skill: ({ filePath }) =>
+      change(() => skillStore.moveToTrash(filePath)),
+    restore_trashed_skill: ({ id }) =>
+      change(() => skillStore.restoreFromTrash(id)),
+    delete_trashed_skill: ({ id }) =>
+      change(() => skillStore.deleteForever(id)),
+    open_github: (input) =>
+      "link" in input
+        ? skillGithub.openLink(input.link)
+        : skillGithub.openSource(input.filePath),
+    close_github: async ({ id }) => {
+      skillGithub.close(id);
+      return ok;
+    },
+    review_github: ({ id, path }) => skillGithub.review(id, path),
+    install_github: ({ id, path }) =>
+      change(() => skillGithub.install(id, path)),
+    check_github: async () => {
+      // Downloads run outside the queue, so they do not block other changes.
+      const { latest, problems } = await skillGithub.check();
+      await change(async () => {
+        const sources = await skillStore.sources.read();
+        for (const { filePath, tree } of latest) {
+          const source = sources[filePath];
+          if (source !== undefined && source.latestTree !== tree) {
+            await skillStore.sources.set(filePath, {
+              ...source,
+              latestTree: tree,
+            });
+          }
+        }
+      });
+      const sources = Object.values(await skillStore.sources.read());
+      return {
+        updates: sources.filter((item) => item.tree !== item.latestTree).length,
+        problems,
+      };
+    },
+    after_update: async () => ({ automationIds: await afterUpdate.readIds() }),
+    traces_summary: () => readTracesSummary(bb),
+    export_setup: async () => ({ json: await exportSetup() }),
+  });
+
+  const json = { type: "boolean", description: "Emit JSON" } as const;
+  bb.cli.register(
+    defineCli({
+      name: "my-bb",
+      summary: "Log and list customizations of this bb",
+      commands: {
+        log: cliCommand({
+          summary: "Record a customization in the My BB change log",
+          positionals: [
+            {
+              name: "title",
+              description: "What changed, up to 200 characters",
+              required: true,
+            },
+          ],
+          options: {
+            details: {
+              type: "string",
+              description:
+                "Where it lives and how to undo it, up to 2000 characters",
+            },
+            json,
+          },
+          async run(input, ctx) {
+            const title = titleSchema.safeParse(input.positionals.title);
+            const details = detailsSchema.safeParse(
+              input.options.details ?? "",
+            );
+            if (!title.success || !details.success) {
+              throw new PluginCliError("title or details has a wrong length", {
+                code: "invalid_change",
+                hint: "Title: 1-200 characters. Details: up to 2000.",
+              });
+            }
+            const change = await addChange(
+              title.data,
+              details.data,
+              ctx.threadId ?? null,
+            );
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify(change)
+                : `Logged ${change.id}: ${change.title}`,
+            };
+          },
+        }),
+        list: cliCommand({
+          summary: "List the 50 latest logged customizations",
+          options: { json },
+          async run(input) {
+            const changes = (await readChanges()).slice(0, 50);
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify(changes)
+                : changes
+                    .map((c) => `${c.id}  ${c.createdAt.slice(0, 10)}  ${c.title}`)
+                    .join("\n") || "No customizations logged.",
+            };
+          },
+        }),
+        interface: cliCommand({
+          summary: "List interface changes and whether each is on",
+          options: { json },
+          async run(input) {
+            const changes = await interfaceChanges.list();
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify(changes)
+                : changes
+                    .map(
+                      (c) =>
+                        `${c.on ? "on " : "off"}  ${c.plugin?.id ?? "general"}  ${c.id}  ${c.title}`,
+                    )
+                    .join("\n") || "No interface changes.",
+            };
+          },
+        }),
+        switch: cliCommand({
+          summary: "Switch an interface change on or off",
+          positionals: [
+            { name: "id", description: "Id from interface", required: true },
+            { name: "state", description: "on or off", required: true },
+          ],
+          options: { json },
+          async run(input) {
+            const { id, state } = input.positionals;
+            if (state !== "on" && state !== "off") {
+              throw new PluginCliError(`unknown state ${state}`, {
+                code: "invalid_state",
+                hint: "Use on or off.",
+              });
+            }
+            if (!(await toggleChange(id, state === "on"))) {
+              throw new PluginCliError(`no interface change ${id}`, {
+                code: "change_not_found",
+                hint: "Run `bb my-bb interface` to see ids.",
+              });
+            }
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify({ id, on: state === "on" })
+                : `Switched ${state}: ${id}`,
+            };
+          },
+        }),
+        "add-style": cliCommand({
+          summary: "Add a CSS change with a switch, and log it",
+          positionals: [
+            {
+              name: "title",
+              description: "What it changes, up to 200 characters",
+              required: true,
+            },
+          ],
+          options: {
+            css: { type: "string", description: "CSS applied to every bb window" },
+            plugin: {
+              type: "string",
+              description:
+                "Id of the installed plugin it restyles; leave out for bb itself",
+            },
+            details: {
+              type: "string",
+              description: "What it looks like, up to 2000 characters",
+            },
+            json,
+          },
+          async run(input, ctx) {
+            const style = styleInputSchema.safeParse({
+              title: input.positionals.title,
+              css: input.options.css ?? "",
+              pluginId: input.options.plugin ?? null,
+              details: input.options.details ?? "",
+            });
+            if (!style.success) {
+              throw new PluginCliError(
+                style.error.issues
+                  .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+                  .join("; "),
+                {
+                  code: "invalid_style",
+                  hint: "Pass a title and --css with up to 20000 characters.",
+                },
+              );
+            }
+            const added = await serialize(() =>
+              interfaceChanges.addStyle(style.data),
+            );
+            const id = `style:${added.id}`;
+            await addChange(
+              added.title,
+              `${added.details}\nSwitch: My BB → Interface → ${added.pluginId === null ? "General" : "Plugins"}, or bb my-bb switch ${id} off`.trim(),
+              ctx.threadId ?? null,
+            );
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify({ id, pluginId: added.pluginId })
+                : `Added and logged ${id}: ${added.title}`,
+            };
+          },
+        }),
+        "remove-style": cliCommand({
+          summary: "Delete a CSS change for good",
+          positionals: [
+            { name: "id", description: "style:… id from interface", required: true },
+          ],
+          options: { json },
+          async run(input) {
+            const { id } = input.positionals;
+            if (!id.startsWith("style:") || !(await forgetChange(id))) {
+              throw new PluginCliError(`no style ${id}`, {
+                code: "style_not_found",
+                hint: "Run `bb my-bb interface` to see ids.",
+              });
+            }
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify({ removed: true, id })
+                : `Removed ${id}`,
+            };
+          },
+        }),
+        "save-version": cliCommand({
+          summary: "Save a skill as it is now, so an edit can be rolled back",
+          positionals: [
+            { name: "skill", description: "Skill name", required: true },
+          ],
+          options: { json },
+          async run(input) {
+            const { skill: name } = input.positionals;
+            const [on, off] = await Promise.all([
+              listBbSkills(bb),
+              skillSwitch.list(),
+            ]);
+            const found = [...on.filter(canSwitchSkill), ...off].filter(
+              (skill) => skill.name === name,
+            );
+            if (found.length === 0) {
+              throw new PluginCliError(`no skill ${name} of the user`, {
+                code: "skill_not_found",
+                hint: "Run `bb skill list` to see names. Plugin skills have no versions.",
+              });
+            }
+            const saved = await serialize(async () => {
+              const results: boolean[] = [];
+              for (const { filePath } of found) {
+                results.push(
+                  await skillStore.saveVersion(filePath, "Before an agent's edit"),
+                );
+              }
+              changed();
+              return results.includes(true);
+            });
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify({ skill: name, saved })
+                : saved
+                  ? `Saved a version of ${name}`
+                  : `${name} has not changed since its last version`,
+            };
+          },
+        }),
+        "after-update": cliCommand({
+          summary: "Run an automation once after every bb update, or stop",
+          positionals: [
+            { name: "automation", description: "Automation id", required: true },
+            { name: "state", description: "on or off", required: true },
+          ],
+          options: { json },
+          async run(input) {
+            const { automation: id, state } = input.positionals;
+            if (state !== "on" && state !== "off") {
+              throw new PluginCliError(`unknown state ${state}`, {
+                code: "invalid_state",
+                hint: "Use on or off.",
+              });
+            }
+            if (!(await serialize(() => afterUpdate.set(id, state === "on")))) {
+              throw new PluginCliError(`no automation ${id}`, {
+                code: "automation_not_found",
+                hint: "Run `bb automation list --project <id>` to see ids.",
+              });
+            }
+            changed();
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify({ id, afterUpdate: state === "on" })
+                : state === "on"
+                  ? `${id} runs after every bb update`
+                  : `${id} no longer runs after bb updates`,
+            };
+          },
+        }),
+        remove: cliCommand({
+          summary: "Remove a log entry (does not undo the change itself)",
+          positionals: [
+            { name: "id", description: "Entry id from list", required: true },
+          ],
+          options: { json },
+          async run(input) {
+            const { id } = input.positionals;
+            if (!(await removeChange(id))) {
+              throw new PluginCliError(`no log entry ${id}`, {
+                code: "change_not_found",
+                hint: "Run `bb my-bb list` to see ids.",
+              });
+            }
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify({ removed: true, id })
+                : `Removed ${id}`,
+            };
+          },
+        }),
+      },
+    }),
+  );
+}

@@ -1,0 +1,86 @@
+import { useCallback, useEffect } from "react";
+import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import type { rpcContract } from "../server";
+import { Agents } from "@/components/agents";
+import { Automations } from "@/components/automations";
+import { BrowsePlugins } from "@/components/browse-plugins";
+import { BrowseSkills } from "@/components/browse-skills";
+import { InstalledPlugins } from "@/components/installed-plugins";
+import { PluginChanges } from "@/components/interface-changes";
+import { InterfaceTab } from "@/components/interface-tab";
+import { McpConnections } from "@/components/mcp-connections";
+import { MyPlugins } from "@/components/my-plugins";
+import { MySkills } from "@/components/my-skills";
+import { OverviewTab } from "@/components/overview-tab";
+import {
+  currentSection,
+  rememberSection,
+  useOpenSection,
+} from "@/components/sections";
+import { Status, useLoad } from "@/components/shared";
+import { cn } from "@/lib/utils";
+
+export function MyBbPage({ subPath }: { subPath: string }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const open = useOpenSection();
+  const { data, error, reload } = useLoad(
+    useCallback(() => rpc.call("state"), [rpc]),
+  );
+  useRealtime("changed", () => void reload());
+  const active = currentSection(subPath).path;
+  useEffect(() => rememberSection(active), [active]);
+  const saveNote = async (key: string, text: string) => {
+    await rpc.call("set_note", { key, text });
+    await reload();
+  };
+  const content = () => {
+    if (active === "plugins/browse") return <BrowsePlugins />;
+    if (active === "plugins/mine") return <MyPlugins />;
+    if (active === "skills/browse") return <BrowseSkills />;
+    if (active === "agents") return <Agents />;
+    if (active === "mcp") return <McpConnections />;
+    if (active === "automations") return <Automations />;
+    if (active === "interface/general") return <InterfaceTab />;
+    if (active === "interface/plugins") return <PluginChanges />;
+    if (data === null) {
+      return (
+        <Status error={error} onRetry={() => void reload()}>
+          Loading your setup…
+        </Status>
+      );
+    }
+    if (active === "plugins/installed") {
+      return <InstalledPlugins notes={data.notes} saveNote={saveNote} />;
+    }
+    if (active === "skills/mine") {
+      return <MySkills />;
+    }
+    return (
+      <OverviewTab
+        changes={data.changes}
+        shortcuts={data.shortcuts}
+        reload={reload}
+        open={open}
+      />
+    );
+  };
+  return (
+    <div key={active} className="h-full min-h-0 flex-1 overflow-y-auto">
+      <div
+        className={cn(
+          "mx-auto box-border w-full px-4 pb-8 pt-4 md:px-5",
+          active === "overview" ||
+            active === "agents" ||
+            active === "plugins/mine" ||
+            active === "mcp" ||
+            active === "automations" ||
+            active.startsWith("interface/")
+            ? "max-w-3xl"
+            : "max-w-6xl",
+        )}
+      >
+        {content()}
+      </div>
+    </div>
+  );
+}

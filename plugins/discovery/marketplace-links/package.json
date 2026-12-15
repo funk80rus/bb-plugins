@@ -1,0 +1,53 @@
+{
+  "name": "bb-plugin-marketplace-links",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "marketplace",
+    "browse",
+    "links",
+    "discovery"
+  ],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Marketplace Links",
+    "description": "Turn plugin titles in Browse plugins into clickable links that open their official BB Marketplace pages.",
+    "branding": {
+      "icon": "ExternalLink"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": []
+  },
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bb plugin build"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  },
+  "description": "Turn plugin titles in Browse plugins into clickable links that open their official BB Marketplace pages.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/funk80rus/bb-plugins.git",
+    "directory": "plugins/discovery/marketplace-links"
+  },
+  "bbMarketplace": {
+    "category": "plugin-development",
+    "secondaryCategories": [
+      "utilities"
+    ]
+  }
+}

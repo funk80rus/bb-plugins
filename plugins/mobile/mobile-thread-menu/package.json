@@ -1,0 +1,49 @@
+{
+  "name": "bb-plugin-mobile-thread-menu",
+  "version": "0.1.1",
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "mobile",
+    "iphone",
+    "archive",
+    "completion"
+  ],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Mobile Thread Menu",
+    "description": "Show Mark as done and Restore to Focus actions directly inside the open session header menu on phones.",
+    "branding": {
+      "icon": "Ellipsis"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": []
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.0"
+  },
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bb plugin build"
+  },
+  "description": "Show Mark as done and Restore to Focus actions directly inside the open session header menu on phones.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/funk80rus/bb-plugins.git",
+    "directory": "plugins/mobile/mobile-thread-menu"
+  },
+  "bbMarketplace": {
+    "category": "thread-management",
+    "secondaryCategories": [
+      "themes-and-appearance"
+    ]
+  }
+}
