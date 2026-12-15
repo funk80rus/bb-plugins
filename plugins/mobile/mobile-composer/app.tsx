@@ -1,8 +1,9 @@
 // Mobile Composer — on a phone, bb's row of project, workspace, branch, agent
-// mode and permission pickers under the composer is replaced by a gear button
-// in the composer's action row. The gear opens the same host pickers in a
-// native-bottom-sheet style panel with one large row each. Nothing changes at
-// 48rem and wider.
+// mode and permission pickers under the composer is replaced by a folder button
+// in the composer's action row. Tapping the folder opens the same host pickers
+// in a native-bottom-sheet style panel with one large row each — working on the
+// very first tap even while the iPhone software keyboard is active. Nothing
+// changes at 48rem and wider.
 //
 // The pickers stay bb's own: the sheet body is bb's footer element, restyled
 // while it carries `data-mc-open`. A content script owns the stylesheet so it
@@ -143,11 +144,17 @@ const CSS = `
   :is(:root[data-mc-on], #mc) [${OPEN}] button[aria-label="Agent options"] { animation-delay: 240ms; }
   :is(:root[data-mc-on], #mc) [${OPEN}] button[aria-label="Permission mode"] { animation-delay: 280ms; }
   :is(:root[data-mc-on], #mc) [${OPEN}] button:active { transform: scale(0.97); }
-  [data-mc-header] button, button[data-mc-gear] { transition: transform 160ms ease, background-color 160ms ease, color 160ms ease; }
-  [data-mc-header] button:active { transform: scale(0.94); }
-  button[data-mc-gear] svg { transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1); }
-  button[data-mc-gear][aria-expanded="true"] svg { transform: rotate(90deg); }
-  button[data-mc-gear]:active { transform: scale(0.88); }
+  [data-mc-header] button, button[data-mc-gear] {
+    transition: background-color 160ms ease, color 160ms ease, opacity 140ms ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  [data-mc-header] button:active { opacity: 0.78; }
+  button[data-mc-gear][aria-expanded="true"] {
+    color: var(--foreground);
+    background: var(--muted);
+  }
+  button[data-mc-gear]:active { opacity: 0.72; }
 }
 @layer components {
   @media ${MOBILE} {
@@ -179,11 +186,20 @@ function footerFor(from: Element | null): HTMLElement | null {
   return null;
 }
 
-function GearIcon() {
+function FolderIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-      <circle cx="12" cy="12" r="3" />
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
     </svg>
   );
 }
@@ -270,6 +286,8 @@ function SettingsAction() {
   phaseRef.current = phase;
   const settleTimerRef = useRef(0);
   const settleRafRef = useRef(0);
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const lastTouchToggleRef = useRef(0);
 
   const clearSettle = useCallback(() => {
     if (settleTimerRef.current) {
@@ -305,6 +323,18 @@ function SettingsAction() {
   );
 
   const close = useCallback(() => requestClose(false), [requestClose]);
+
+  const triggerSheet = useCallback(() => {
+    if (phaseRef.current === "open") {
+      close();
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      active.blur();
+    }
+    setPhase("open");
+  }, [close]);
 
   useEffect(() => {
     if (phase !== "closing") return;
@@ -349,9 +379,14 @@ function SettingsAction() {
     apply();
     const observer = new MutationObserver(apply);
     observer.observe(document.body, { childList: true, subtree: true });
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", syncHeight);
+    window.addEventListener("resize", syncHeight);
     return () => {
       observer.disconnect();
       ro?.disconnect();
+      viewport?.removeEventListener("resize", syncHeight);
+      window.removeEventListener("resize", syncHeight);
       footer?.removeAttribute(OPEN);
       footer?.removeAttribute(CLOSING);
       if (footerRef.current === footer) footerRef.current = null;
@@ -523,18 +558,57 @@ function SettingsAction() {
         ref={ref}
         type="button"
         data-mc-gear=""
-        aria-label="Composer settings"
+        aria-label="Workspace and composer settings"
         aria-expanded={phase === "open"}
-        onPointerDown={(e) => e.stopPropagation()}
-        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          // Prevent premature focus blur on iOS Safari while the virtual keyboard
+          // is active so the button stays stationary until touchend/click completes.
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onTouchStart={(e) => {
+          e.stopPropagation();
+          if (e.touches.length !== 1) {
+            touchStartRef.current = null;
+            return;
+          }
+          const touch = e.touches[0];
+          if (!touch) return;
+          touchStartRef.current = {
+            x: touch.clientX,
+            y: touch.clientY,
+            time: window.performance.now(),
+          };
+        }}
+        onTouchCancel={() => {
+          touchStartRef.current = null;
+        }}
+        onTouchEnd={(e) => {
+          const start = touchStartRef.current;
+          touchStartRef.current = null;
+          if (!start) return;
+          const touch = e.changedTouches[0];
+          if (!touch) return;
+          const moved = Math.hypot(touch.clientX - start.x, touch.clientY - start.y);
+          const elapsed = window.performance.now() - start.time;
+          if (moved > 14 || elapsed > 550) return;
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouchToggleRef.current = window.performance.now();
+          triggerSheet();
+        }}
         onClick={(e) => {
           e.stopPropagation();
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          setPhase("open");
+          if (window.performance.now() - lastTouchToggleRef.current < 500) return;
+          triggerSheet();
         }}
         className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <GearIcon />
+        <FolderIcon />
       </button>
       {shown ? (
         <SettingsSheetHeader closing={closing} onClose={close} headerRef={headerRef} backdropRef={backdropRef} />

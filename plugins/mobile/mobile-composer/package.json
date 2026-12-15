@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-mobile-composer",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -17,7 +17,7 @@
     "name": "Mobile Composer",
     "description": "Move project, workspace, branch, agent mode, and permission pickers into an iOS-style bottom sheet on phone screens.",
     "branding": {
-      "icon": "Settings"
+      "icon": "Folder"
     },
     "server": "./server.ts",
     "app": "./app.tsx"
