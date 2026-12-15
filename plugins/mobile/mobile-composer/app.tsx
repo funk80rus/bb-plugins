@@ -328,6 +328,7 @@ function SettingsAction() {
     (keepDrag = false) => {
       if (phaseRef.current !== "open") return;
       clearSettle();
+      ref.current?.setAttribute("aria-expanded", "false");
       const root = document.documentElement;
       const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!instant) {
@@ -353,6 +354,10 @@ function SettingsAction() {
       close();
       return;
     }
+    // Set aria-expanded synchronously BEFORE blur so BB's follow-up composer
+    // onBlurCapture sees `[aria-haspopup][aria-expanded="true"]` and does not
+    // auto-collapse and unmount the sheet after 750ms / keyboard dismissal.
+    ref.current?.setAttribute("aria-expanded", "true");
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body) {
       active.blur();
@@ -583,6 +588,7 @@ function SettingsAction() {
         type="button"
         data-mc-gear=""
         aria-label="Workspace and composer settings"
+        aria-haspopup="dialog"
         aria-expanded={phase === "open"}
         onPointerDown={(e) => {
           // Prevent premature focus blur on iOS Safari while the virtual keyboard
