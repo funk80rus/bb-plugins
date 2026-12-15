@@ -470,6 +470,28 @@ const CSS = `
 }
 `;
 
+function isTextEntry(element: Element | null): boolean {
+  if (!element) return false;
+  if (element.closest("[data-ms-more-sheet]")) return false;
+  if (element.matches("textarea")) return true;
+  if (element.matches("input")) {
+    const type = (element.getAttribute("type") ?? "text").toLowerCase();
+    return ![
+      "button",
+      "checkbox",
+      "radio",
+      "range",
+      "file",
+      "submit",
+      "reset",
+      "color",
+      "image",
+    ].includes(type);
+  }
+  const editable = element.closest("[contenteditable]");
+  return editable !== null && editable.getAttribute("contenteditable") !== "false";
+}
+
 function MobileShell() {
   const { values } = useSettings();
   const context = useBbContext();
@@ -484,6 +506,7 @@ function MobileShell() {
   const mobileGestures = values?.mobileGestures === true;
   const mobileMotion = values?.mobileMotion === true;
 
+  const [focusInInput, setFocusInInput] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [sheetPhase, setSheetPhase] = useState<"closed" | "open" | "closing">("closed");
   const [pendingTab, setPendingTab] = useState<ActiveTab>(null);
@@ -544,33 +567,67 @@ function MobileShell() {
     return () => root.removeAttribute("data-ms-motion");
   }, [mobileMotion]);
 
-  // Collapse the bottom inset only when the iOS/mobile software keyboard is
-  // physically occupying the lower viewport. Never hide on swipe or overlays.
+  // Detect focus in a text field (except the More sheet search) so the bottom
+  // inset collapses cleanly while typing with the iPhone keyboard open.
+  useEffect(() => {
+    if (!tabbarEnabled) {
+      setFocusInInput(false);
+      return;
+    }
+    const sync = () => setFocusInInput(isTextEntry(document.activeElement));
+    const onFocusOut = () => queueMicrotask(sync);
+    document.addEventListener("focusin", sync, true);
+    document.addEventListener("focusout", onFocusOut, true);
+    sync();
+    return () => {
+      document.removeEventListener("focusin", sync, true);
+      document.removeEventListener("focusout", onFocusOut, true);
+    };
+  }, [tabbarEnabled]);
+
+  // Also detect software keyboard via visualViewport height (handles iOS Safari
+  // where window.innerHeight can shrink alongside visualViewport).
   useEffect(() => {
     if (!tabbarEnabled) {
       setKeyboardOpen(false);
       return;
     }
     const viewport = window.visualViewport;
+    let baselineHeight = Math.max(
+      window.innerHeight,
+      document.documentElement.clientHeight,
+      viewport?.height ?? 0,
+    );
     const update = () => {
-      const height = viewport?.height ?? window.innerHeight;
-      setKeyboardOpen(height < window.innerHeight * 0.78);
+      const currentHeight = viewport?.height ?? window.innerHeight;
+      const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
+      if (layoutHeight > baselineHeight) baselineHeight = layoutHeight;
+      if (currentHeight > baselineHeight) baselineHeight = currentHeight;
+      setKeyboardOpen(
+        currentHeight < layoutHeight * 0.8 || currentHeight < baselineHeight * 0.78,
+      );
+    };
+    const onOrientation = () => {
+      baselineHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
+      update();
     };
     update();
     viewport?.addEventListener("resize", update);
     window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", onOrientation);
     return () => {
       viewport?.removeEventListener("resize", update);
       window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", onOrientation);
     };
   }, [tabbarEnabled]);
 
   const panel = context.experimental_pluginPanel;
   const isSettingsPath = pathname.startsWith("/settings");
 
-  // Always fixed in place across views and panel swipes; yields only to an
-  // active software keyboard.
-  const tabbarVisible = tabbarEnabled && !keyboardOpen;
+  // Always fixed in place across views and panel swipes; yields only while
+  // typing / when the mobile software keyboard is open.
+  const tabbarVisible = tabbarEnabled && !focusInInput && !keyboardOpen;
 
   // Clearance is handled by app-layout-content-shell; keep the legacy var at 0.
   useEffect(() => {
