@@ -268,8 +268,13 @@ export default function plugin(bb: BbPluginApi) {
   bb.settings.define({
     mcpUpdatesCard: {
       type: "boolean",
-      label: "Card in the sidebar when MCP servers have updates",
+      label: "MCP server updates in bb's update card",
       // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
+    updateCardHoverZone: {
+      type: "boolean",
+      label: "Update card stays open on the way from its button",
       default: false,
     },
   });
@@ -748,6 +753,8 @@ export default function plugin(bb: BbPluginApi) {
             const added = await serialize(() =>
               interfaceChanges.addStyle(style.data),
             );
+            // Open windows apply the new style at once.
+            changed();
             const id = `style:${added.id}`;
             await addChange(
               added.title,

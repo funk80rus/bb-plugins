@@ -11,7 +11,11 @@ Sidebar page with your whole bb setup.
   update card (`[data-testid="sidebar-update-card"]`); when bb has nothing to
   update, a footer button with the same card stands in. Its button starts one
   agent thread (RPC `update_mcp`, in `~/.agents/mcp`) for all outdated servers.
-  Setting `mcpUpdatesCard` switches it.
+  Setting `mcpUpdatesCard` switches it. The section is plain DOM: a React
+  portal's events would make bb's hover card think the pointer left it.
+- `components/update-card-hover.tsx`: keeps bb's update card open on the way
+  from its footer button (a measured `::after` of the card covers the button
+  and the gap). Setting `updateCardHoverZone`.
 - `components/mcp-connections.tsx`: the MCP servers connected to bb, read and
   switched through the RPC of bb's own MCP connections plugin.
 - `components/automations.tsx`: the same for bb's own Automations plugin.

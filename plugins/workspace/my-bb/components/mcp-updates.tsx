@@ -4,7 +4,6 @@
 // update its card does not exist, and a footer button with the same look
 // shows the same card with only this section.
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   useBbNavigate,
   useRpc,
@@ -13,7 +12,8 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { McpServer } from "../lib/mcp-updates";
 import type { rpcContract } from "../server";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 
 export const FOOTER_LABEL = "MCP updates";
@@ -74,23 +74,28 @@ function useBbCard() {
   return { card, button };
 }
 
-/** Lives in the app overlay. */
+/**
+ * Lives in the app overlay. The section in bb's card is plain DOM, not a React
+ * portal: a portal's events travel through this plugin's React tree, so bb's
+ * card would see the pointer leave it and close.
+ */
 export function McpUpdatesInBbCard() {
   const pending = usePending();
   const { card, button } = useBbCard();
-  const [host, setHost] = useState<HTMLElement | null>(null);
+  const rpc = useRpc<typeof rpcContract>();
+  const navigate = useBbNavigate();
+  const names = pending.map(versionKey).join(" ");
   useEffect(() => {
-    if (card === null || pending.length === 0) {
-      setHost(null);
-      return;
-    }
+    if (card === null || pending.length === 0) return;
+    const host = drawSection(pending, {
+      skip: () => skipAll(pending),
+      update: () => startUpdate(rpc, pending),
+      open: (threadId) => navigate.toThread(threadId),
+    });
     // Appended after bb's own children, which React keeps in front of it.
-    const element = document.createElement("div");
-    element.dataset.myBbMcpUpdates = "";
-    card.append(element);
-    setHost(element);
-    return () => element.remove();
-  }, [card, pending.length > 0]);
+    card.append(host);
+    return () => host.remove();
+  }, [card, names]);
   // Our footer button only stands in for bb's while bb's is missing.
   const hideOwn = button || pending.length === 0;
   return (
@@ -100,9 +105,107 @@ export function McpUpdatesInBbCard() {
       {hideOwn && (
         <style>{`button[aria-label="${FOOTER_LABEL}"] { display: none !important; }`}</style>
       )}
-      {host !== null && createPortal(<McpSection pending={pending} divided />, host)}
     </>
   );
+}
+
+function skipAll(pending: McpServer[]) {
+  localStorage.setItem(
+    SKIPPED,
+    JSON.stringify([...readSkipped(), ...pending.map(versionKey)]),
+  );
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+async function startUpdate(
+  rpc: ReturnType<typeof useRpc<typeof rpcContract>>,
+  pending: McpServer[],
+): Promise<string> {
+  const { threadId } = await rpc.call("update_mcp", {
+    servers: pending.map((server) => server.name),
+  });
+  return threadId;
+}
+
+const updateLabel = (count: number) =>
+  `Update ${count} MCP ${count === 1 ? "server" : "servers"} with an agent`;
+
+const CLOUD =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-3.5 shrink-0"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 7 19z"/></svg>';
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function drawSection(
+  pending: McpServer[],
+  actions: {
+    skip: () => void;
+    update: () => Promise<string>;
+    open: (threadId: string) => void;
+  },
+): HTMLElement {
+  const host = element("div", "");
+  host.dataset.myBbMcpUpdates = "";
+  host.append(element("div", "-mx-3 my-3 border-t border-border"));
+  const head = element("div", "mb-2 flex items-center gap-3");
+  head.append(
+    element("span", "min-w-0 flex-1 truncate font-medium text-foreground", "MCP servers"),
+  );
+  const skip = element(
+    "button",
+    "cursor-pointer text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
+    "Skip",
+  );
+  skip.type = "button";
+  skip.title = "Hide until a newer version is out";
+  skip.addEventListener("click", actions.skip);
+  head.append(skip);
+  host.append(head);
+  const list = element("ul", "space-y-0.5");
+  list.setAttribute("aria-label", "MCP updates");
+  for (const server of pending) {
+    const row = element("li", "flex h-6 items-center gap-2");
+    row.insertAdjacentHTML("beforeend", CLOUD);
+    row.append(
+      element("span", "min-w-0 truncate", server.name),
+      element(
+        "span",
+        "ml-auto shrink-0 tabular-nums text-muted-foreground",
+        `${bare(server.installed)} → ${bare(server.latest)}`,
+      ),
+    );
+    list.append(row);
+  }
+  host.append(list);
+  const error = element("p", "mt-2 hidden text-destructive");
+  const update = element(
+    "button",
+    cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-3 h-7 w-full"),
+    updateLabel(pending.length),
+  );
+  update.type = "button";
+  update.addEventListener("click", () => {
+    update.disabled = true;
+    update.textContent = "Starting…";
+    error.classList.add("hidden");
+    actions.update().then(actions.open, (cause: unknown) => {
+      error.textContent =
+        cause instanceof Error ? cause.message : "Could not start";
+      error.classList.remove("hidden");
+      update.disabled = false;
+      update.textContent = updateLabel(pending.length);
+    });
+  });
+  host.append(error, update);
+  return host;
 }
 
 /** The same card, for when bb has nothing to update. */

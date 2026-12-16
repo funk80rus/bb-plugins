@@ -20,14 +20,6 @@
       "source": "./plugins/creative/image-canvas"
     },
     {
-      "name": "mobile-composer",
-      "source": "./plugins/mobile/mobile-composer"
-    },
-    {
-      "name": "mobile-thread-menu",
-      "source": "./plugins/mobile/mobile-thread-menu"
-    },
-    {
       "name": "mobile-shell",
       "source": "./plugins/mobile/mobile-shell"
     },

@@ -7,6 +7,7 @@ import {
   McpUpdatesInBbCard,
 } from "@/components/mcp-updates";
 import { MyBbPage } from "@/components/my-bb-page";
+import { UpdateCardHover } from "@/components/update-card-hover";
 import { SectionSidebar, SectionTitle } from "@/components/sections";
 
 export default definePluginApp((app) => {
@@ -21,6 +22,10 @@ export default definePluginApp((app) => {
     icon: "Download",
     kind: "disclosure",
     component: McpUpdatesCard,
+  });
+  app.slots.experimental_appOverlay({
+    id: "update-card-hover",
+    component: UpdateCardHover,
   });
   app.slots.experimental_appOverlay({
     id: "mcp-updates",
