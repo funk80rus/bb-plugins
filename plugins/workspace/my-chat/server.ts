@@ -285,6 +285,12 @@ export default function plugin(bb: BbPluginApi) {
       // Off until set, so that My BB lists it as a switch once it is on.
       default: false,
     },
+    sidebarFooter: {
+      type: "boolean",
+      label: "Home's sidebar footer (usage, more, updates) in Chat too",
+      // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
     name: {
       type: "string",
       label: "Your name in the greeting",

@@ -4,6 +4,7 @@ import {
   experimental_ThreadActionsMenu as ThreadActionsMenu,
   useBbNavigate,
   useRpc,
+  useSettings,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import type { Mode, rpcContract } from "../server";
@@ -11,6 +12,7 @@ import { NEW_SESSION, sessionId } from "@/components/chat-page";
 import { ChatIcon, ResearchIcon } from "@/components/icons";
 import { Icon } from "@/components/ui/icon";
 import { useChatTree, type ChatTree } from "@/lib/chat-tree";
+import { useSidebarFooter } from "@/lib/sidebar-footer";
 import { cn } from "@/lib/utils";
 
 const rowClass =
@@ -31,6 +33,7 @@ export function ChatSidebar({ subPath }: { subPath: string }) {
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
   const tree = useChatTree();
+  useSidebarFooter(useSettings().values?.sidebarFooter === true);
   const [modes, setModes] = useState<Record<string, Mode>>({});
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const active = sessionId(subPath);
