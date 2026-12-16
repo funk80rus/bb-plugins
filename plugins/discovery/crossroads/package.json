@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-crossroads",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -27,6 +27,9 @@
     "category": "plugin-development",
     "secondaryCategories": [
       "utilities"
+    ],
+    "screenshots": [
+      "./screenshots/crossroads-feed.png"
     ]
   },
   "dependencies": {

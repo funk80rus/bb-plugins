@@ -24,3 +24,7 @@ npm install
 npx tsc --noEmit
 bb plugin build && bb plugin install . --yes
 ```
+
+## Screenshots
+
+![Crossroads plugin author discovery and release tracking](./screenshots/crossroads-feed.png)
