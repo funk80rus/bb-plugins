@@ -15,3 +15,7 @@ npx tsc --noEmit
 bb plugin build
 bb plugin reload focus-hub
 ```
+
+## Screenshots
+
+![Focus Hub sidebar with Focus, Projects, History tabs and inline usage bar](./screenshots/focus-hub-sidebar.png)
