@@ -1,5 +1,52 @@
-// Mobile Shell's server part: eight independent boolean switches, read by the frontend.
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+// Mobile Shell's server part: independent boolean switches, read by the
+// frontend, and the favorites RPC for the phone model picker.
+import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+
+const FAVORITES_PLUGIN = "model-favorites";
+
+const pickerFavoriteSchema = z.object({
+  providerId: z.string(),
+  providerName: z.string(),
+  model: z.string(),
+  modelName: z.string(),
+  reasoningLabel: z.string(),
+});
+export type PickerFavorite = z.infer<typeof pickerFavoriteSchema>;
+
+export const rpcContract = defineRpcContract({
+  favorites: {
+    input: z.null(),
+    output: z.object({ favorites: z.array(pickerFavoriteSchema) }),
+  },
+});
+
+// The parts of Model Favorites' `catalog` output this plugin reads.
+const catalogSchema = z.object({
+  providers: z.array(
+    z.object({
+      id: z.string(),
+      displayName: z.string(),
+      models: z.array(
+        z.object({
+          id: z.string(),
+          displayName: z.string(),
+          reasoning: z.array(z.object({ id: z.string(), label: z.string() })),
+        }),
+      ),
+      more: z.array(
+        z.object({
+          id: z.string(),
+          displayName: z.string(),
+          reasoning: z.array(z.object({ id: z.string(), label: z.string() })),
+        }),
+      ),
+    }),
+  ),
+  favorites: z.array(
+    z.object({ providerId: z.string(), model: z.string(), reasoningLevel: z.string() }),
+  ),
+});
 
 export default async function plugin(bb: BbPluginApi) {
   bb.settings.define({
@@ -58,6 +105,45 @@ export default async function plugin(bb: BbPluginApi) {
       description:
         "On phones, show Mark as done and Restore to Focus in the open thread's header menu (⋯) while preserving BB's native archive handlers.",
       default: false,
+    },
+    pickerFavorites: {
+      type: "boolean",
+      label: "Favorite models pinned in the phone model picker",
+      description:
+        "On phones, pin the models starred with the Model Favorites plugin at the top of the model picker, across all providers. One tap sets provider, model and reasoning.",
+      default: false,
+    },
+  });
+
+  bb.rpc.register(rpcContract, {
+    async favorites() {
+      let catalog: z.infer<typeof catalogSchema>;
+      try {
+        catalog = await bb.sdk.plugins.callRpc({
+          pluginId: FAVORITES_PLUGIN,
+          method: "catalog",
+          input: null,
+          outputSchema: catalogSchema,
+        });
+      } catch {
+        return { favorites: [] }; // Model Favorites is not installed or is off.
+      }
+      const favorites: PickerFavorite[] = [];
+      for (const favorite of catalog.favorites) {
+        const provider = catalog.providers.find((p) => p.id === favorite.providerId);
+        if (!provider) continue;
+        const model = [...provider.models, ...provider.more].find((m) => m.id === favorite.model);
+        if (!model) continue;
+        const reasoning = model.reasoning.find((r) => r.id === favorite.reasoningLevel);
+        favorites.push({
+          providerId: provider.id,
+          providerName: provider.displayName,
+          model: model.id,
+          modelName: model.displayName,
+          reasoningLabel: reasoning?.label ?? "",
+        });
+      }
+      return { favorites };
     },
   });
 }
