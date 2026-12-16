@@ -18,7 +18,13 @@ import {
   pushRoute,
 } from "@/lib/navigation";
 import { BottomTabBar, type ActiveTab } from "@/components/bottom-tab-bar";
+import {
+  COMPOSER_SHEET_CSS,
+  ComposerSheetAction,
+  cleanupComposerSheetDom,
+} from "@/components/composer-sheet";
 import { MoreSheet, type MoreTileId } from "@/components/more-sheet";
+import { installMobileThreadMenu } from "@/lib/thread-menu";
 
 const MOBILE = "(max-width: 47.99rem)";
 const STYLE_ID = "mobile-shell-css";
@@ -502,9 +508,11 @@ function MobileShell() {
   const bottomTabBar = values?.bottomTabBar === true;
   const wideMobileSidebar = values?.wideMobileSidebar === true;
   const compactPillComposer = values?.compactPillComposer === true;
+  const composerSheet = values?.composerSheet === true;
   const floatingMobileHeader = values?.floatingMobileHeader === true;
   const mobileGestures = values?.mobileGestures === true;
   const mobileMotion = values?.mobileMotion === true;
+  const threadMenuCompletion = values?.threadMenuCompletion === true;
 
   const [focusInInput, setFocusInInput] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -566,6 +574,16 @@ function MobileShell() {
     root.toggleAttribute("data-ms-motion", mobileMotion);
     return () => root.removeAttribute("data-ms-motion");
   }, [mobileMotion]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-mc-on", composerSheet);
+    return () => root.removeAttribute("data-mc-on");
+  }, [composerSheet]);
+
+  useEffect(() => {
+    if (threadMenuCompletion) return installMobileThreadMenu();
+  }, [threadMenuCompletion]);
 
   // Detect focus in a text field (except the More sheet search) so the bottom
   // inset collapses cleanly while typing with the iPhone keyboard open.
@@ -792,10 +810,11 @@ export default definePluginApp((app) => {
     mount() {
       const style = document.createElement("style");
       style.id = STYLE_ID;
-      style.textContent = CSS;
+      style.textContent = CSS + "\n" + COMPOSER_SHEET_CSS;
       document.head.appendChild(style);
       return () => {
         style.remove();
+        cleanupComposerSheetDom();
         const root = document.documentElement;
         root.removeAttribute("data-ms-tabbar");
         root.removeAttribute("data-ms-tabbar-visible");
@@ -810,4 +829,9 @@ export default definePluginApp((app) => {
   });
 
   app.slots.experimental_appOverlay({ id: "mobile-shell", component: MobileShell });
+
+  app.composer.customize({
+    id: "mobile-settings",
+    actions: [{ id: "settings", component: ComposerSheetAction }],
+  });
 });

@@ -1,12 +1,13 @@
 {
   "name": "bb-plugin-mobile-shell",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
     "mobile",
     "iphone",
     "navigation",
+    "composer",
     "responsive"
   ],
   "engines": {
@@ -15,7 +16,7 @@
   },
   "bb": {
     "name": "Mobile Shell",
-    "description": "Add an iOS-style bottom navigation bar, wider sidebar, compact pill composer, and clean floating header on phones.",
+    "description": "Add a bottom tab bar, full-width sidebar, pill composer with settings sheet, floating header, and mobile thread actions on phones.",
     "branding": {
       "icon": "Smartphone"
     },
@@ -26,6 +27,10 @@
     "category": "themes-and-appearance",
     "secondaryCategories": [
       "utilities"
+    ],
+    "screenshots": [
+      "./screenshots/mobile-overview.png",
+      "./screenshots/mobile-composer-sheet.png"
     ]
   },
   "dependencies": {
@@ -59,7 +64,7 @@
     "tailwind-merge": "^3.7.3",
     "vaul": "^1.1.2"
   },
-  "description": "Add an iOS-style bottom navigation bar, wider sidebar, compact pill composer, and clean floating header on phones.",
+  "description": "Add a bottom tab bar, full-width sidebar, pill composer with settings sheet, floating header, and mobile thread actions on phones.",
   "repository": {
     "type": "git",
     "url": "https://github.com/funk80rus/bb-plugins.git",

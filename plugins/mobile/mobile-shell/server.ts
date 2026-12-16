@@ -1,4 +1,4 @@
-// Mobile Shell's server part: four independent boolean switches, read by the frontend.
+// Mobile Shell's server part: eight independent boolean switches, read by the frontend.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 
 export default async function plugin(bb: BbPluginApi) {
@@ -24,6 +24,13 @@ export default async function plugin(bb: BbPluginApi) {
         "On phones, restyle the prompt composer as a compact rounded pill that expands as you type.",
       default: true,
     },
+    composerSheet: {
+      type: "boolean",
+      label: "Composer settings bottom sheet on phones",
+      description:
+        "On phones, move project, workspace, branch, agent, and permission pickers behind a folder button and iOS-style bottom sheet with drag-to-dismiss.",
+      default: true,
+    },
     floatingMobileHeader: {
       type: "boolean",
       label: "Clean floating header on phones",
@@ -44,6 +51,13 @@ export default async function plugin(bb: BbPluginApi) {
       description:
         "On phones, animate popovers and menus cleanly and add subtle touch press feedback without shaking route content.",
       default: true,
+    },
+    threadMenuCompletion: {
+      type: "boolean",
+      label: "Completion labels in thread menu on phones",
+      description:
+        "On phones, show Mark as done and Restore to Focus in the open thread's header menu (⋯) while preserving BB's native archive handlers.",
+      default: false,
     },
   });
 }
