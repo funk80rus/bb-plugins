@@ -74,6 +74,15 @@ fi
 echo "==> Building $PLUGIN_ID..."
 bb plugin build "$PLUGIN_DIR"
 
+# 2b. Check marketplace listing metadata & screenshots (fail on errors only)
+echo "==> Checking marketplace metadata for $PLUGIN_ID..."
+PUBLISH_CHECK="$(cd "$PLUGIN_DIR" && bb plugin publish --check 2>&1 || true)"
+if echo "$PUBLISH_CHECK" | grep -E '^error \[' >/dev/null 2>&1; then
+  echo "$PUBLISH_CHECK" >&2
+  echo "Error: bb plugin publish --check reported errors for $PLUGIN_ID! Aborting." >&2
+  exit 1
+fi
+
 # 3. Bump version in package.json if requested
 NEW_VERSION="$(node -e '
 const fs = require("fs");
@@ -109,14 +118,15 @@ if [ "$BUMP_MODE" != "none" ]; then
   bb plugin build "$PLUGIN_DIR"
 fi
 
-# 4. Stage plugin files (+ root index/README if modified)
+# 4. Stage plugin files (+ root index/README/AGENTS if modified)
 git add "$REL_PATH"
 [ -n "$(git status --porcelain -- .bb/plugins.json)" ] && git add .bb/plugins.json
 [ -n "$(git status --porcelain -- README.md)" ] && git add README.md
+[ -n "$(git status --porcelain -- AGENTS.md)" ] && git add AGENTS.md
 
 # 5. Secret & personal path guard on staged diff
 STAGED_DIFF="$(git diff --cached -- . ':!package-lock.json' ':!*package-lock.json')"
-if echo "$STAGED_DIFF" | grep -E '^\+.*(gho_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|/Users/[A-Za-z0-9._-]+/\.bb/)' >/dev/null 2>&1; then
+if echo "$STAGED_DIFF" | grep -E '^\+.*(gho_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|/Users/[A-Za-z0-9._-]+/)' >/dev/null 2>&1; then
   echo "Error: potential secret or personal home path detected in staged diff! Aborting." >&2
   git reset --quiet
   exit 1
