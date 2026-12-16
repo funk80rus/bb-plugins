@@ -13,7 +13,7 @@
   session, or the new-session page if that was open. The place is kept in
   memory only, so after an app reload the Chat tab opens on a new session
   (a reload on a session's own address stays on that session).
-- Research sources are a mock so far.
+- Research sources: the web, plus Telegram when bb's MCP gateway has a `telegram` connection. Adding Telegram switches that connection on for the new research session only (gateway `access.setThread`) and tells the agent to read only.
 - A greeting above the input on new sessions (`bb plugin config my-chat set greeting true`).
 
 Develop: `npm install --include=dev`, `npx tsc --noEmit`, `bb plugin build`,

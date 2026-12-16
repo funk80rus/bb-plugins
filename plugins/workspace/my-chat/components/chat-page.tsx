@@ -8,7 +8,7 @@ import {
   useBbNavigate,
   useRpc,
 } from "@get-bb/plugin-sdk/app";
-import type { Mode, rpcContract } from "../server";
+import type { Mode, Source, rpcContract } from "../server";
 import { Greeting } from "@/components/greeting";
 import { ChatIcon, ResearchIcon } from "@/components/icons";
 import { useChatTree } from "@/lib/chat-tree";
@@ -31,6 +31,7 @@ const MODES = [
 
 const LAST_MODE = "my-chat:mode";
 const LAST_HOME = "my-chat:home";
+const LAST_SOURCES = "my-chat:sources";
 /** The sub-path of the new-session page. */
 export const NEW_SESSION = "new";
 
@@ -132,6 +133,7 @@ function NewSession() {
   const navigate = useBbNavigate();
   const { projects } = useSidebarThreads();
   const home = useHome();
+  const sources = useSources();
   const [mode, setMode] = useState<Mode>(() =>
     localStorage.getItem(LAST_MODE) === "research" ? "research" : "chat",
   );
@@ -188,24 +190,68 @@ function NewSession() {
             onSubmit={async (request) => {
               const { threadId } = await rpc.call("start", {
                 mode,
+                ...(mode === "research" ? { sources: sources.active } : {}),
                 request: request as unknown as Record<string, unknown>,
               });
               navigate.toPluginPanel("chats", { subPath: `t/${threadId}` });
             }}
           />
         )}
-        <Sources shown={mode === "research"} />
+        <Sources shown={mode === "research"} {...sources} />
       </div>
     </div>
   );
 }
 
+const SOURCE_LABEL: Record<Source, string> = { telegram: "Telegram" };
+
+/** Sources added for research sessions, kept between sessions. */
+function useSources() {
+  const rpc = useRpc<typeof rpcContract>();
+  const [available, setAvailable] = useState<Source[]>([]);
+  const [added, setAdded] = useState<Source[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(
+        localStorage.getItem(LAST_SOURCES) ?? "[]",
+      );
+      return Array.isArray(saved)
+        ? saved.filter((item): item is Source => item in SOURCE_LABEL)
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    rpc.call("sources", {}).then(
+      ({ available }) => setAvailable(available),
+      () => setAvailable([]),
+    );
+  }, []);
+  const toggle = (source: Source) =>
+    setAdded((current) => {
+      const next = current.includes(source)
+        ? current.filter((item) => item !== source)
+        : [...current, source];
+      localStorage.setItem(LAST_SOURCES, JSON.stringify(next));
+      return next;
+    });
+  // A source whose connection is gone is not sent.
+  const active = added.filter((source) => available.includes(source));
+  return { available, active, toggle };
+}
+
 /**
- * A mock: your own sources will be listed and switched here. It keeps its place
- * in Chat mode too, so switching modes moves nothing above it.
+ * Research sources: the web always, plus the ones the user added. It keeps its
+ * place in Chat mode too, so switching modes moves nothing above it.
  */
-function Sources({ shown }: { shown: boolean }) {
-  const chip = "rounded-full border px-3 py-1 text-xs";
+function Sources({
+  shown,
+  available,
+  active,
+  toggle,
+}: { shown: boolean } & ReturnType<typeof useSources>) {
+  const chip =
+    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors duration-200";
   return (
     <div
       className={cn(
@@ -217,13 +263,39 @@ function Sources({ shown }: { shown: boolean }) {
     >
       <span className="text-xs text-muted-foreground">Sources</span>
       <span className={cn(chip, "border-border text-foreground")}>Web</span>
-      <button
-        type="button"
-        disabled
-        className={cn(chip, "border-dashed border-border text-muted-foreground")}
-      >
-        + Add your own source (soon)
-      </button>
+      {available.map((source) =>
+        active.includes(source) ? (
+          <button
+            key={source}
+            type="button"
+            aria-label={`Remove ${SOURCE_LABEL[source]}`}
+            title={`The agent can search your ${SOURCE_LABEL[source]}. Click to remove.`}
+            onClick={() => toggle(source)}
+            className={cn(
+              chip,
+              "cursor-pointer border-border text-foreground hover:bg-muted",
+            )}
+          >
+            {SOURCE_LABEL[source]}
+            <span aria-hidden className="text-muted-foreground">
+              ×
+            </span>
+          </button>
+        ) : (
+          <button
+            key={source}
+            type="button"
+            title={`Let the agent search your ${SOURCE_LABEL[source]}`}
+            onClick={() => toggle(source)}
+            className={cn(
+              chip,
+              "cursor-pointer border-dashed border-border text-muted-foreground hover:text-foreground",
+            )}
+          >
+            + {SOURCE_LABEL[source]}
+          </button>
+        ),
+      )}
     </div>
   );
 }
