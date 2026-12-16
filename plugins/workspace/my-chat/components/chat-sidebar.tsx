@@ -149,7 +149,7 @@ function Node({
       <ThreadActionsContextMenu thread={thread}>
         <div
           className={cn(
-            "group relative flex items-center rounded-md hover:bg-sidebar-accent",
+            "group/row relative flex items-center rounded-md hover:bg-sidebar-accent",
             active === thread.id && "bg-sidebar-accent",
           )}
         >
@@ -215,7 +215,7 @@ function Node({
                 aria-label={`Actions for ${thread.displayTitle}`}
                 className={cn(
                   props.className,
-                  "mr-1 flex h-6 w-0 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded text-muted-foreground opacity-0 hover:text-foreground focus-visible:w-6 focus-visible:opacity-100 group-hover:w-6 group-hover:opacity-100",
+                  "mr-1 flex h-6 w-0 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded text-muted-foreground opacity-0 hover:text-foreground focus-visible:w-6 focus-visible:opacity-100 group-hover/row:w-6 group-hover/row:opacity-100 data-[state=open]:w-6 data-[state=open]:opacity-100",
                 )}
               >
                 ⋯

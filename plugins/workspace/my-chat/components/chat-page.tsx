@@ -251,52 +251,89 @@ function Sources({
   toggle,
 }: { shown: boolean } & ReturnType<typeof useSources>) {
   const chip =
-    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors duration-200";
+    "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-7";
+  // Added: filled, with a check. Not added: dashed outline, with a plus.
+  const on = "border-primary bg-primary text-primary-foreground";
+  const off =
+    "border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground hover:border-foreground/60 hover:text-foreground";
   return (
     <div
       className={cn(
-        "mt-4 flex flex-wrap items-center gap-2 transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none",
+        "mt-4 transition-[opacity,transform,visibility] duration-200 ease-out motion-reduce:transition-none",
         shown
           ? "opacity-100"
           : "invisible -translate-y-1 opacity-0 max-md:hidden",
       )}
     >
-      <span className="text-xs text-muted-foreground">Sources</span>
-      <span className={cn(chip, "border-border text-foreground")}>Web</span>
-      {available.map((source) =>
-        active.includes(source) ? (
-          <button
-            key={source}
-            type="button"
-            aria-label={`Remove ${SOURCE_LABEL[source]}`}
-            title={`The agent can search your ${SOURCE_LABEL[source]}. Click to remove.`}
-            onClick={() => toggle(source)}
-            className={cn(
-              chip,
-              "cursor-pointer border-border text-foreground hover:bg-muted",
-            )}
-          >
-            {SOURCE_LABEL[source]}
-            <span aria-hidden className="text-muted-foreground">
-              ×
-            </span>
-          </button>
-        ) : (
-          <button
-            key={source}
-            type="button"
-            title={`Let the agent search your ${SOURCE_LABEL[source]}`}
-            onClick={() => toggle(source)}
-            className={cn(
-              chip,
-              "cursor-pointer border-dashed border-border text-muted-foreground hover:text-foreground",
-            )}
-          >
-            + {SOURCE_LABEL[source]}
-          </button>
-        ),
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">Sources</span>
+        <span className={cn(chip, on)} title="The web is always searched">
+          <CheckMark />
+          Web
+        </span>
+        {available.map((source) => {
+          const added = active.includes(source);
+          return (
+            <button
+              key={source}
+              type="button"
+              aria-pressed={added}
+              title={
+                added
+                  ? `Added: the agent searches your ${SOURCE_LABEL[source]}. Click to remove.`
+                  : `Not added. Click to let the agent search your ${SOURCE_LABEL[source]}.`
+              }
+              onClick={() => toggle(source)}
+              className={cn(chip, "group/chip cursor-pointer", added ? on : off)}
+            >
+              {added ? <CheckMark /> : <PlusMark />}
+              {SOURCE_LABEL[source]}
+              {added && (
+                <span
+                  aria-hidden
+                  className="-mr-1 ml-0.5 opacity-70 group-hover/chip:opacity-100"
+                >
+                  ×
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
+  );
+}
+
+function CheckMark() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden
+      className="size-3.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m3.5 8.5 3 3 6-7" />
+    </svg>
+  );
+}
+
+function PlusMark() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden
+      className="size-3.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      <path d="M8 3.5v9M3.5 8h9" />
+    </svg>
   );
 }
 
