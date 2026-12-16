@@ -7,8 +7,11 @@ Sidebar page with your whole bb setup.
   themes and layout are read and changed through the bb SDK.
 - `lib/mcp-updates.ts`, `components/mcp-updates.tsx`: versions of the local MCP
   servers in `~/.agents/mcp` (git tags or PyPI, checked at most every 6 hours),
-  `bb my-bb mcp-updates`, and the sidebar card shown while updates exist
-  (setting `mcpUpdatesCard`).
+  `bb my-bb mcp-updates`, and an "MCP servers" section drawn into bb's own
+  update card (`[data-testid="sidebar-update-card"]`); when bb has nothing to
+  update, a footer button with the same card stands in. Its button starts one
+  agent thread (RPC `update_mcp`, in `~/.agents/mcp`) for all outdated servers.
+  Setting `mcpUpdatesCard` switches it.
 - `components/mcp-connections.tsx`: the MCP servers connected to bb, read and
   switched through the RPC of bb's own MCP connections plugin.
 - `components/automations.tsx`: the same for bb's own Automations plugin.

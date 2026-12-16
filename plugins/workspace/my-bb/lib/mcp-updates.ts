@@ -10,7 +10,8 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
 const run = promisify(execFile);
-const ROOT = join(homedir(), ".agents/mcp");
+export const MCP_ROOT = join(homedir(), ".agents/mcp");
+const ROOT = MCP_ROOT;
 const KEY = "mcpUpdates";
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
