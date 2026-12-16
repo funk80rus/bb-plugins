@@ -18,3 +18,7 @@
 
 Develop: `npm install --include=dev`, `npx tsc --noEmit`, `bb plugin build`,
 `bb plugin reload my-chat`.
+
+## Screenshots
+
+![Chat dedicated sidebar section, greeting, and Chat/Research mode toggle](./screenshots/my-chat-overview.png)

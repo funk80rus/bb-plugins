@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-my-chat",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -26,6 +26,9 @@
     "category": "thread-management",
     "secondaryCategories": [
       "thread-content"
+    ],
+    "screenshots": [
+      "./screenshots/my-chat-overview.png"
     ]
   },
   "dependencies": {
