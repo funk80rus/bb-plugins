@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-image-canvas",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -27,6 +27,9 @@
     "category": "thread-content",
     "secondaryCategories": [
       "utilities"
+    ],
+    "screenshots": [
+      "./screenshots/image-canvas-board.png"
     ]
   },
   "dependencies": {

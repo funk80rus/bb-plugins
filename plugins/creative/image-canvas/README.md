@@ -47,3 +47,7 @@ threads.
 ```
 npx tsc --noEmit && bb plugin build && bb plugin reload image-canvas
 ```
+
+## Screenshots
+
+![Image Canvas infinite board with automatic edit and variation lineage alongside inline chat previews](./screenshots/image-canvas-board.png)
