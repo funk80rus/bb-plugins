@@ -10,6 +10,7 @@ import {
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { createAfterUpdate } from "./lib/after-update";
+import { createMcpUpdates, mcpUpdatesSchema } from "./lib/mcp-updates";
 import {
   createRoles,
   roleInputSchema,
@@ -146,6 +147,10 @@ export const rpcContract = defineRpcContract({
     input: startSchema,
     output: z.object({ ok: z.literal(true) }),
   },
+  mcp_updates: {
+    input: z.object({ refresh: z.boolean() }),
+    output: mcpUpdatesSchema,
+  },
   disabled_skills: { input: z.null(), output: z.array(disabledSkillSchema) },
   set_skill: {
     input: z.object({ filePath: z.string().min(1).max(4096), on: z.boolean() }),
@@ -224,6 +229,15 @@ export const rpcContract = defineRpcContract({
 export default function plugin(bb: BbPluginApi) {
   const interfaceChanges = createInterfaceChanges(bb);
   const afterUpdate = createAfterUpdate(bb);
+  const mcpUpdates = createMcpUpdates(bb);
+  bb.settings.define({
+    mcpUpdatesCard: {
+      type: "boolean",
+      label: "Card in the sidebar when MCP servers have updates",
+      // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
+  });
   const roles = createRoles(bb);
   const skillSwitch = createSkillSwitch(bb);
   const skillStore = createSkillStore(bb, skillSwitch);
@@ -458,6 +472,7 @@ export default function plugin(bb: BbPluginApi) {
       await roles.runTeam(input);
       return { ok: true as const };
     },
+    mcp_updates: ({ refresh }) => mcpUpdates(refresh),
     disabled_skills: () => skillSwitch.list(),
     set_skill: ({ filePath, on }) =>
       change(() => skillSwitch.set(filePath, on)),
@@ -748,6 +763,38 @@ export default function plugin(bb: BbPluginApi) {
                 : saved
                   ? `Saved a version of ${name}`
                   : `${name} has not changed since its last version`,
+            };
+          },
+        }),
+        "mcp-updates": cliCommand({
+          summary: "Show installed MCP server versions and available updates",
+          options: {
+            refresh: {
+              type: "boolean",
+              description: "Check now instead of using the last check",
+            },
+            json,
+          },
+          async run(input) {
+            const result = await mcpUpdates(input.options.refresh === true);
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify(result)
+                : result.servers
+                    .map((server) => {
+                      const state = server.error
+                        ? `not checked: ${server.error}`
+                        : server.kind === "app"
+                          ? "updates with its app"
+                          : server.kind === "remote"
+                            ? "remote"
+                            : server.outdated
+                              ? `${server.installed} -> ${server.latest}`
+                              : `${server.installed} up to date`;
+                      return `${server.name}  ${state}`;
+                    })
+                    .join("\n") || "No MCP servers.",
             };
           },
         }),

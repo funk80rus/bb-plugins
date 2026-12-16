@@ -92,6 +92,14 @@ listed, else `accept-edits`.
 Set the first three when you create it (`--env-json`), so the pickers appear in
 My BB. Without them My BB shows no picker for that script.
 
+## MCP server updates
+
+`bb my-bb mcp-updates [--refresh] [--json]` shows the installed and latest
+version of each local server in `~/.agents/mcp/servers.json`. It only checks.
+A server installed from a downloaded folder needs its source in that file:
+`"updates": {"git": "<repository url>"}` or `{"pypi": "<package>"}`. When you
+add such a server, add it too.
+
 ## Change log
 
 The log adds what bb cannot know: what was done and why. After any other

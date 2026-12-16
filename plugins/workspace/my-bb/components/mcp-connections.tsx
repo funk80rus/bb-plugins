@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import { z } from "zod";
 import {
   AskAgent,
@@ -11,6 +11,8 @@ import {
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import type { McpServer } from "../lib/mcp-updates";
+import type { rpcContract } from "../server";
 
 // bb's own "MCP connections" plugin keeps the list; this page only shows it.
 const GATEWAY = "bb--mcp-gateway";
@@ -43,11 +45,36 @@ function testText(test: Test | undefined): string {
   return test.reason === "needs_sign_in" ? "Needs sign-in" : "Not reachable";
 }
 
+function versionText(server: McpServer | undefined): string | null {
+  if (server === undefined || server.kind === "remote") return null;
+  if (server.kind === "app") return "Updates with its app";
+  if (server.error !== null) return "Version not checked";
+  const installed = server.installed?.replace(/^v/, "");
+  return server.outdated
+    ? `${installed} → ${server.latest?.replace(/^v/, "")} available`
+    : `${installed}, up to date`;
+}
+
 export function McpConnections() {
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const { busy, run } = useAction();
   const [tests, setTests] = useState<Record<string, Test>>({});
+  const rpc = useRpc<typeof rpcContract>();
+  const [versions, setVersions] = useState<McpServer[]>([]);
+  const [checking, setChecking] = useState(true);
+  const checkVersions = useCallback(
+    (refresh: boolean) => {
+      setChecking(true);
+      rpc
+        .call("mcp_updates", { refresh })
+        .then(({ servers }) => setVersions(servers))
+        .catch(() => setVersions([]))
+        .finally(() => setChecking(false));
+    },
+    [rpc],
+  );
+  useEffect(() => checkVersions(false), [checkVersions]);
   const { data, error, reload } = useLoad(
     useCallback(
       () =>
@@ -116,6 +143,14 @@ export function McpConnections() {
           MCP servers connected to bb, for every agent.
         </p>
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={checking}
+            onClick={() => checkVersions(true)}
+          >
+            {checking ? "Checking…" : "Check updates"}
+          </Button>
           <AskAgent
             label="New server"
             prompt={
@@ -149,7 +184,12 @@ export function McpConnections() {
                     .join(" · ")}
                 </div>
               </div>
-              <span className="shrink-0 text-xs text-muted-foreground">
+              <span className="shrink-0 text-right text-xs text-muted-foreground">
+                <span className="block">
+                  {versionText(
+                    versions.find((server) => server.name === connection.name),
+                  )}
+                </span>
                 {connection.enabled ? testText(tests[connection.id]) : "Off"}
               </span>
               <Switch

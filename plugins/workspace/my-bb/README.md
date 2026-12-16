@@ -5,6 +5,10 @@ Sidebar page with your whole bb setup.
 - `server.ts`: change log, notes, setup export, and the `bb my-bb` CLI.
 - `components/`: the page and its sidebar (`sections.tsx`). Plugins, skills,
   themes and layout are read and changed through the bb SDK.
+- `lib/mcp-updates.ts`, `components/mcp-updates.tsx`: versions of the local MCP
+  servers in `~/.agents/mcp` (git tags or PyPI, checked at most every 6 hours),
+  `bb my-bb mcp-updates`, and the sidebar card shown while updates exist
+  (setting `mcpUpdatesCard`).
 - `components/mcp-connections.tsx`: the MCP servers connected to bb, read and
   switched through the RPC of bb's own MCP connections plugin.
 - `components/automations.tsx`: the same for bb's own Automations plugin.
