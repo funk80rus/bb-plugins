@@ -190,7 +190,9 @@ function NewSession() {
             onSubmit={async (request) => {
               const { threadId } = await rpc.call("start", {
                 mode,
-                ...(mode === "research" ? { sources: sources.active } : {}),
+                ...(mode === "research"
+                  ? { sources: sources.active, web: sources.web }
+                  : {}),
                 request: request as unknown as Record<string, unknown>,
               });
               navigate.toPluginPanel("chats", { subPath: `t/${threadId}` });
@@ -235,27 +237,27 @@ function useSources() {
       localStorage.setItem(LAST_SOURCES, JSON.stringify(next));
       return next;
     });
+  // The web starts on for every new session; switching it off is not kept.
+  const [web, setWeb] = useState(true);
+  const toggleWeb = () => setWeb((current) => !current);
   // A source whose connection is gone is not sent.
   const active = added.filter((source) => available.includes(source));
-  return { available, active, toggle };
+  return { available, active, toggle, web, toggleWeb };
 }
 
 /**
- * Research sources: the web always, plus the ones the user added. It keeps its
- * place in Chat mode too, so switching modes moves nothing above it.
+ * Research sources: the web (on unless switched off) and the ones the user
+ * added. It keeps its place in Chat mode too, so switching modes moves nothing
+ * above it.
  */
 function Sources({
   shown,
   available,
   active,
   toggle,
+  web,
+  toggleWeb,
 }: { shown: boolean } & ReturnType<typeof useSources>) {
-  const chip =
-    "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-7";
-  // Added: filled, with a check. Not added: dashed outline, with a plus.
-  const on = "border-primary bg-primary text-primary-foreground";
-  const off =
-    "border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground hover:border-foreground/60 hover:text-foreground";
   return (
     <div
       className={cn(
@@ -267,40 +269,66 @@ function Sources({
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">Sources</span>
-        <span className={cn(chip, on)} title="The web is always searched">
-          <CheckMark />
-          Web
-        </span>
-        {available.map((source) => {
-          const added = active.includes(source);
-          return (
-            <button
-              key={source}
-              type="button"
-              aria-pressed={added}
-              title={
-                added
-                  ? `Added: the agent searches your ${SOURCE_LABEL[source]}. Click to remove.`
-                  : `Not added. Click to let the agent search your ${SOURCE_LABEL[source]}.`
-              }
-              onClick={() => toggle(source)}
-              className={cn(chip, "group/chip cursor-pointer", added ? on : off)}
-            >
-              {added ? <CheckMark /> : <PlusMark />}
-              {SOURCE_LABEL[source]}
-              {added && (
-                <span
-                  aria-hidden
-                  className="-mr-1 ml-0.5 opacity-70 group-hover/chip:opacity-100"
-                >
-                  ×
-                </span>
-              )}
-            </button>
-          );
-        })}
+        <SourceChip
+          label="Web"
+          added={web}
+          onToggle={toggleWeb}
+          addedHint="On: the agent searches the internet. Click to answer from the model's own knowledge only."
+          removedHint="Off: no internet, the agent answers from its own knowledge. Click to turn the web on."
+        />
+        {available.map((source) => (
+          <SourceChip
+            key={source}
+            label={SOURCE_LABEL[source]}
+            added={active.includes(source)}
+            onToggle={() => toggle(source)}
+            addedHint={`Added: the agent searches your ${SOURCE_LABEL[source]}. Click to remove.`}
+            removedHint={`Not added. Click to let the agent search your ${SOURCE_LABEL[source]}.`}
+          />
+        ))}
       </div>
     </div>
+  );
+}
+
+/** Added: filled, with a check and ×. Not added: dashed outline, with a plus. */
+function SourceChip({
+  label,
+  added,
+  onToggle,
+  addedHint,
+  removedHint,
+}: {
+  label: string;
+  added: boolean;
+  onToggle: () => void;
+  addedHint: string;
+  removedHint: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={added}
+      title={added ? addedHint : removedHint}
+      onClick={onToggle}
+      className={cn(
+        "group/chip inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-7",
+        added
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground hover:border-foreground/60 hover:text-foreground",
+      )}
+    >
+      {added ? <CheckMark /> : <PlusMark />}
+      {label}
+      {added && (
+        <span
+          aria-hidden
+          className="-mr-1 ml-0.5 opacity-70 group-hover/chip:opacity-100"
+        >
+          ×
+        </span>
+      )}
+    </button>
   );
 }
 
