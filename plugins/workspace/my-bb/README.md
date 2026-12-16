@@ -39,3 +39,9 @@ Sidebar page with your whole bb setup.
 - `skills/my-bb/`: tells agents to log what they customize.
 
 Develop: `npm install --include=dev`, `bb plugin dev`, `npm run typecheck`.
+
+## Screenshots
+
+![My BB overview hub](./screenshots/my-bb-overview.png)
+
+![My BB interface switches and custom instructions](./screenshots/my-bb-interface.png)

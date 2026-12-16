@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-my-bb",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -71,6 +71,10 @@
     "secondaryCategories": [
       "themes-and-appearance",
       "plugin-development"
+    ],
+    "screenshots": [
+      "./screenshots/my-bb-overview.png",
+      "./screenshots/my-bb-interface.png"
     ]
   }
 }
