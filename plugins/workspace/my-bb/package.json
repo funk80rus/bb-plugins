@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-my-bb",
-  "version": "0.12.4",
+  "version": "0.12.5",
   "type": "module",
   "keywords": [
     "bb-plugin",
