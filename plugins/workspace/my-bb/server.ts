@@ -291,7 +291,11 @@ export default function plugin(bb: BbPluginApi) {
   const mcpUpdates = createMcpUpdates(bb);
   const contextWindows = createContextWindows(bb);
   contextWindows.register();
-  bb.settings.define({
+  const settings = bb.settings.define({
+    mcpUpdatesProject: {
+      type: "project",
+      label: "Project where the MCP update thread runs (empty: Personal)",
+    },
     mcpUpdatesCard: {
       type: "boolean",
       label: "MCP server updates in bb's update card",
@@ -551,13 +555,25 @@ export default function plugin(bb: BbPluginApi) {
       );
       if (picked.length === 0) throw new Error("Nothing to update.");
       const projects = await bb.sdk.projects.list({ includePersonal: true });
-      const home = projects.find((project) => project.kind === "personal");
+      const { mcpUpdatesProject } = await settings.get();
+      const home =
+        projects.find((project) => project.id === mcpUpdatesProject) ??
+        projects.find((project) => project.kind === "personal");
       if (home === undefined) throw new Error("No personal project.");
+      const { primaryHostId } = await bb.sdk.system.config();
+      if (!primaryHostId) throw new Error("No machine is connected.");
       const thread = await bb.sdk.threads.spawn({
         projectId: home.id,
-        // bb refuses any other folder in the personal project; the prompt names
-        // the servers' folders.
-        environment: { type: "host", workspace: { type: "personal" } },
+        // Runs in the project's own folder: bb refuses any other one in the
+        // personal project. The prompt names the servers' folders.
+        environment: {
+          type: "host",
+          hostId: primaryHostId,
+          workspace:
+            home.kind === "personal"
+              ? { type: "personal" }
+              : { type: "unmanaged", path: null },
+        },
         title:
           picked.length === 1
             ? `Обновление MCP: ${picked[0]!.name}`

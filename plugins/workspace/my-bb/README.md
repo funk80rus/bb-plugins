@@ -10,8 +10,9 @@ Sidebar page with your whole bb setup.
   `bb my-bb mcp-updates`, and an "MCP servers" section drawn into bb's own
   update card (`[data-testid="sidebar-update-card"]`); when bb has nothing to
   update, a footer button with the same card stands in. Its button starts one
-  agent thread (RPC `update_mcp`, in `~/.agents/mcp`) for all outdated servers.
-  Setting `mcpUpdatesCard` switches it. The section is plain DOM: a React
+  agent thread (RPC `update_mcp`) for all outdated servers.
+  Setting `mcpUpdatesCard` switches it; `mcpUpdatesProject` picks the project
+  the update thread runs in (Personal when empty). The section is plain DOM: a React
   portal's events would make bb's hover card think the pointer left it.
 - `components/update-card-hover.tsx`: keeps bb's update card open on the way
   from its footer button (a measured `::after` of the card covers the button
