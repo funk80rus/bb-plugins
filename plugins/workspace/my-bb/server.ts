@@ -296,6 +296,13 @@ export default function plugin(bb: BbPluginApi) {
       type: "project",
       label: "Project where the MCP update thread runs (empty: Personal)",
     },
+    mcpUpdatesModel: {
+      type: "string",
+      label: "Model of the MCP update thread (empty: the project's default)",
+      description:
+        "Provider id, a slash, then the model id from `bb provider models`.",
+      default: "",
+    },
     mcpUpdatesCard: {
       type: "boolean",
       label: "MCP server updates in bb's update card",
@@ -555,15 +562,30 @@ export default function plugin(bb: BbPluginApi) {
       );
       if (picked.length === 0) throw new Error("Nothing to update.");
       const projects = await bb.sdk.projects.list({ includePersonal: true });
-      const { mcpUpdatesProject } = await settings.get();
+      const { mcpUpdatesProject, mcpUpdatesModel } = await settings.get();
       const home =
         projects.find((project) => project.id === mcpUpdatesProject) ??
         projects.find((project) => project.kind === "personal");
       if (home === undefined) throw new Error("No personal project.");
       const { primaryHostId } = await bb.sdk.system.config();
       if (!primaryHostId) throw new Error("No machine is connected.");
+      // "<provider>/<model>"; the model id may have slashes of its own.
+      const picks = mcpUpdatesModel.trim().match(/^([^/]+)\/(.+)$/);
+      if (mcpUpdatesModel.trim() && !picks)
+        throw new Error("The MCP update model must be <provider>/<model>.");
+      const provider =
+        picks &&
+        (await bb.sdk.providers.list()).find(({ id }) => id === picks[1]);
+      if (picks && !provider)
+        throw new Error(`No provider "${picks[1]}" for the MCP update.`);
       const thread = await bb.sdk.threads.spawn({
         projectId: home.id,
+        ...(picks && { providerId: picks[1]!, model: picks[2]! }),
+        // The project's remembered mode may be auto, which opencode lacks.
+        ...(provider &&
+          !provider.capabilities.permissionModes.includes("auto") && {
+            permissionMode: "accept-edits" as const,
+          }),
         // Runs in the project's own folder: bb refuses any other one in the
         // personal project. The prompt names the servers' folders.
         environment: {
