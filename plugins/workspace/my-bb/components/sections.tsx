@@ -14,6 +14,7 @@ export type SectionPath =
   | "agents"
   | "mcp"
   | "automations"
+  | "providers"
   | "interface/general"
   | "interface/plugins";
 
@@ -45,6 +46,7 @@ const GROUPS: { title: string; icon: string; items: Item[] | SectionPath }[] = [
   { title: "Agents", icon: "Bot", items: "agents" },
   { title: "MCP", icon: "Cloud", items: "mcp" },
   { title: "Automations", icon: "Repeat", items: "automations" },
+  { title: "Providers", icon: "SlidersHorizontal", items: "providers" },
   {
     title: "Interface",
     icon: "Palette",

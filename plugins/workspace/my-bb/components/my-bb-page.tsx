@@ -12,6 +12,7 @@ import { McpConnections } from "@/components/mcp-connections";
 import { MyPlugins } from "@/components/my-plugins";
 import { MySkills } from "@/components/my-skills";
 import { OverviewTab } from "@/components/overview-tab";
+import { Providers } from "@/components/providers";
 import {
   currentSection,
   rememberSection,
@@ -40,6 +41,7 @@ export function MyBbPage({ subPath }: { subPath: string }) {
     if (active === "agents") return <Agents />;
     if (active === "mcp") return <McpConnections />;
     if (active === "automations") return <Automations />;
+    if (active === "providers") return <Providers />;
     if (active === "interface/general") return <InterfaceTab />;
     if (active === "interface/plugins") return <PluginChanges />;
     if (data === null) {
@@ -74,6 +76,7 @@ export function MyBbPage({ subPath }: { subPath: string }) {
             active === "plugins/mine" ||
             active === "mcp" ||
             active === "automations" ||
+            active === "providers" ||
             active.startsWith("interface/")
             ? "max-w-3xl"
             : "max-w-6xl",

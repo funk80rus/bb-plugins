@@ -23,6 +23,16 @@ Sidebar page with your whole bb setup.
   permission mode (bb's own pickers) and its "every N minutes or hours" interval (`lib/interval.ts`
   turns it into cron). A script automation gets its model through the
   `BB_AUTOMATION_*` variables described in the my-bb skill.
+- `lib/context-windows.ts`, `components/providers.tsx`: the Providers page, a
+  context window slider per provider ("All models") and per model. Rules are
+  stored in plugin storage and reach the provider CLI through
+  `bb.providers.experimental_contributeEnv`, picked by the thread's model:
+  Claude Code `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, Codex
+  `-c model_context_window=` (via `BB_CODEX_BRIDGE_APP_SERVER_*`), OpenCode
+  `OPENCODE_CONFIG_CONTENT` (`limit.context` of that model), Antigravity
+  `AGY_CLI_AUTO_COMPACT_OVERRIDE`. Defaults come from Codex's
+  `~/.codex/models_cache.json`, `opencode models --verbose`, and known sizes for
+  Claude and Antigravity models. A model without a rule gets nothing.
 - `lib/after-update.ts`: starts chosen automations when bb comes back with a new
   version (`bb my-bb after-update <id> on`).
 - `lib/roles.ts`: shows and edits the roles and teams of the Agent Roles plugin

@@ -92,6 +92,16 @@ listed, else `accept-edits`.
 Set the first three when you create it (`--env-json`), so the pickers appear in
 My BB. Without them My BB shows no picker for that script.
 
+## Context window per provider
+
+My BB → Providers sets the context window of Claude Code, Codex, OpenCode and
+Antigravity, for all models of a provider or for one model. It changes nothing
+in the providers' own config files: the value is passed to the provider's CLI
+when a thread starts, resumes or takes a turn. Reset returns a model to the
+provider's default. Antigravity's value (`AGY_CLI_AUTO_COMPACT_OVERRIDE`) is not
+yet confirmed to work in `agy acp`. Check what a thread got in its
+`provider.env-resolved` events.
+
 ## MCP server updates
 
 `bb my-bb mcp-updates [--refresh] [--json]` shows the installed and latest

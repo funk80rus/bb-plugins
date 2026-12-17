@@ -11,6 +11,11 @@ import {
 import { z } from "zod";
 import { createAfterUpdate } from "./lib/after-update";
 import {
+  createContextWindows,
+  modelWindowSchema,
+  providerWindowSchema,
+} from "./lib/context-windows";
+import {
   createMcpUpdates,
   mcpUpdatesSchema,
   MCP_ROOT,
@@ -82,6 +87,25 @@ const okSchema = z.object({ ok: z.literal(true) });
 const ok = { ok: true as const };
 
 export const rpcContract = defineRpcContract({
+  context_windows: {
+    input: z.null(),
+    output: z.array(providerWindowSchema),
+  },
+  context_window_search: {
+    input: z.object({
+      providerId: z.string().min(1).max(200),
+      text: z.string().max(200),
+    }),
+    output: z.array(modelWindowSchema),
+  },
+  set_context_window: {
+    input: z.object({
+      providerId: z.string().min(1).max(200),
+      model: z.string().min(1).max(300).nullable(),
+      value: z.number().int().min(1000).max(10_000_000).nullable(),
+    }),
+    output: okSchema,
+  },
   state: {
     input: z.null(),
     output: z.object({
@@ -265,6 +289,8 @@ export default function plugin(bb: BbPluginApi) {
   const interfaceChanges = createInterfaceChanges(bb);
   const afterUpdate = createAfterUpdate(bb);
   const mcpUpdates = createMcpUpdates(bb);
+  const contextWindows = createContextWindows(bb);
+  contextWindows.register();
   bb.settings.define({
     mcpUpdatesCard: {
       type: "boolean",
@@ -441,6 +467,11 @@ export default function plugin(bb: BbPluginApi) {
   }
 
   bb.rpc.register(rpcContract, {
+    context_windows: () => contextWindows.overview(),
+    context_window_search: ({ providerId, text }) =>
+      contextWindows.search(providerId, text),
+    set_context_window: ({ providerId, model, value }) =>
+      change(() => contextWindows.set(providerId, model, value)),
     state: async () => ({
       changes: await readChanges(),
       notes: await readNotes(),
