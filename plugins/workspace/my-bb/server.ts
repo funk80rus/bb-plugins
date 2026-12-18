@@ -11,6 +11,11 @@ import {
 import { z } from "zod";
 import { createAfterUpdate } from "./lib/after-update";
 import {
+  codexResetOutcomeSchema,
+  codexResetsSchema,
+  createCodexResets,
+} from "./lib/codex-resets";
+import {
   createContextWindows,
   modelWindowSchema,
   providerWindowSchema,
@@ -180,6 +185,15 @@ export const rpcContract = defineRpcContract({
     input: z.object({ refresh: z.boolean() }),
     output: mcpUpdatesSchema,
   },
+  /** Codex rate-limit reset credits of this machine's ChatGPT login. */
+  codex_resets: {
+    input: z.object({ refresh: z.boolean() }),
+    output: codexResetsSchema,
+  },
+  use_codex_reset: {
+    input: z.object({ creditId: z.string().min(1).max(200).nullable() }),
+    output: z.object({ outcome: codexResetOutcomeSchema }),
+  },
   /** One agent thread that updates all the named servers. */
   update_mcp: {
     input: z.object({
@@ -314,7 +328,13 @@ export default function plugin(bb: BbPluginApi) {
       label: "Update card stays open on the way from its button",
       default: false,
     },
+    codexResetButton: {
+      type: "boolean",
+      label: "Codex limit reset button in the Provider usage card",
+      default: false,
+    },
   });
+  const codexResets = createCodexResets();
   const roles = createRoles(bb);
   const skillSwitch = createSkillSwitch(bb);
   const skillStore = createSkillStore(bb, skillSwitch);
@@ -555,6 +575,10 @@ export default function plugin(bb: BbPluginApi) {
       return { ok: true as const };
     },
     mcp_updates: ({ refresh }) => mcpUpdates(refresh),
+    codex_resets: ({ refresh }) => codexResets.get(refresh),
+    use_codex_reset: async ({ creditId }) => ({
+      outcome: await codexResets.use(creditId),
+    }),
     async update_mcp({ servers }) {
       const { servers: known } = await mcpUpdates(false);
       const picked = known.filter(

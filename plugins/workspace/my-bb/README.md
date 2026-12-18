@@ -18,6 +18,14 @@ Sidebar page with your whole bb setup.
 - `components/update-card-hover.tsx`: keeps bb's update card open on the way
   from its footer button (a measured `::after` of the card covers the button
   and the gap). Setting `updateCardHoverZone`.
+- `lib/codex-resets.ts`, `components/codex-reset.tsx`: a "Reset limits" row
+  under the Codex account in bb's Provider usage card, shown only while Codex
+  has a rate-limit reset credit. The server asks a short-lived `codex app-server`
+  (`account/rateLimits/read`, cached 5 minutes; RPC `codex_resets`) and spends
+  a credit with `account/rateLimitResetCredit/consume` (RPC `use_codex_reset`).
+  The button asks for a second click before it spends one. Setting
+  `codexResetButton`. Other providers have no reset Codex-style API, so they get
+  no button.
 - `components/mcp-connections.tsx`: the MCP servers connected to bb, read and
   switched through the RPC of bb's own MCP connections plugin.
 - `components/automations.tsx`: the same for bb's own Automations plugin.

@@ -1,5 +1,6 @@
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { BbLogo } from "@/components/bb-logo";
+import { CodexResetInUsageCard } from "@/components/codex-reset";
 import { ActiveStyles } from "@/components/interface-changes";
 import {
   FOOTER_LABEL,
@@ -30,6 +31,10 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({
     id: "mcp-updates",
     component: McpUpdatesInBbCard,
+  });
+  app.slots.experimental_appOverlay({
+    id: "codex-reset",
+    component: CodexResetInUsageCard,
   });
   app.slots.navPanel({
     id: "setup",
