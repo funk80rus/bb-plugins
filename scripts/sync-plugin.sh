@@ -97,12 +97,13 @@ if (mode === "patch") parts[2] += 1;
 else if (mode === "minor") { parts[1] += 1; parts[2] = 0; }
 else if (mode === "major") { parts[0] += 1; parts[1] = 0; parts[2] = 0; }
 const next = parts.join(".");
-if (mode !== "none") {
+// --dry-run only reports the next version; package.json stays untouched.
+if (mode !== "none" && process.argv[3] !== "1") {
   pkg.version = next;
   fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + "\n", "utf8");
 }
 console.log(next);
-' "$PLUGIN_DIR/package.json" "$BUMP_MODE")"
+' "$PLUGIN_DIR/package.json" "$BUMP_MODE" "$DRY_RUN")"
 
 TAG="${PLUGIN_ID}/v${NEW_VERSION}"
 echo "==> Target version: $NEW_VERSION (tag: $TAG)"
@@ -114,29 +115,42 @@ if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
 fi
 
 # Re-build after version bump so dist metadata matches package.json version
-if [ "$BUMP_MODE" != "none" ]; then
+if [ "$BUMP_MODE" != "none" ] && [ "$DRY_RUN" -eq 0 ]; then
   bb plugin build "$PLUGIN_DIR"
 fi
 
-# 4. Stage plugin files (+ root index/README/AGENTS if modified)
-git add "$REL_PATH"
-[ -n "$(git status --porcelain -- .bb/plugins.json)" ] && git add .bb/plugins.json
-[ -n "$(git status --porcelain -- README.md)" ] && git add README.md
-[ -n "$(git status --porcelain -- AGENTS.md)" ] && git add AGENTS.md
+# 4. Paths that go into the release commit (+ root index/README/AGENTS if modified)
+RELEASE_PATHS=("$REL_PATH")
+for f in .bb/plugins.json README.md AGENTS.md; do
+  [ -n "$(git status --porcelain -- "$f")" ] && RELEASE_PATHS+=("$f")
+done
 
-# 5. Secret & personal path guard on staged diff
-STAGED_DIFF="$(git diff --cached -- . ':!package-lock.json' ':!*package-lock.json')"
-if echo "$STAGED_DIFF" | grep -E '^\+.*(gho_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|/Users/[A-Za-z0-9._-]+/)' >/dev/null 2>&1; then
-  echo "Error: potential secret or personal home path detected in staged diff! Aborting." >&2
-  git reset --quiet
+# 5. Secret & personal path guard on the release diff.
+# --dry-run stages nothing: it checks the working tree against HEAD instead,
+# so files the user staged before running the script stay staged.
+SECRET_RE='^\+.*(gho_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|/Users/[A-Za-z0-9._-]+/)'
+LOCK_EXCLUDES=(':!package-lock.json' ':!*package-lock.json')
+if [ "$DRY_RUN" -eq 1 ]; then
+  RELEASE_DIFF="$(git diff HEAD -- "${RELEASE_PATHS[@]}" "${LOCK_EXCLUDES[@]}")"
+  while IFS= read -r f; do
+    [ -n "$f" ] && RELEASE_DIFF+=$'\n'"$(git diff --no-index -- /dev/null "$f" || true)"
+  done < <(git ls-files --others --exclude-standard -- "${RELEASE_PATHS[@]}" "${LOCK_EXCLUDES[@]}")
+else
+  git add -- "${RELEASE_PATHS[@]}"
+  RELEASE_DIFF="$(git diff --cached -- . "${LOCK_EXCLUDES[@]}")"
+fi
+if echo "$RELEASE_DIFF" | grep -E "$SECRET_RE" >/dev/null 2>&1; then
+  echo "Error: potential secret or personal home path detected in release diff! Aborting." >&2
+  # Unstage only what this script staged.
+  [ "$DRY_RUN" -eq 0 ] && git reset --quiet -- "${RELEASE_PATHS[@]}"
   exit 1
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "==> [dry-run] Would commit: $COMMIT_MSG"
   echo "==> [dry-run] Would tag: $TAG"
-  git status -s
-  git reset --quiet
+  echo "==> [dry-run] Would bump package.json to $NEW_VERSION (not written)"
+  git status -s -- "${RELEASE_PATHS[@]}"
   exit 0
 fi
 
