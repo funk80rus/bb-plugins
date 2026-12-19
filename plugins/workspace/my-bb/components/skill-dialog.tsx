@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "../server";
@@ -30,10 +30,16 @@ export function SkillDialog({
   skill,
   onClose,
   onSaved,
+  facts,
+  actions,
 }: {
   skill: Skill | DisabledSkill;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  /** A short line about the skill, such as its cost. */
+  facts?: ReactNode;
+  /** Buttons for the skill, such as favorite or trash. */
+  actions?: ReactNode;
 }) {
   const sdk = useSdk();
   const rpc = useRpc<typeof rpcContract>();
@@ -74,11 +80,18 @@ export function SkillDialog({
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{skill.name}</DialogTitle>
-          <DialogDescription className="break-all">
-            {formatHomePathForDisplay(skill.filePath)}
-            {editable ? "" : " (read-only)"}
+          <DialogDescription>
+            {skill.description || "No description."}
           </DialogDescription>
         </DialogHeader>
+        <div className="space-y-1 text-xs text-muted-foreground">
+          {facts ? <div>{facts}</div> : null}
+          <div className="break-all">
+            {formatHomePathForDisplay(skill.filePath)}
+            {editable ? "" : " (read-only)"}
+          </div>
+        </div>
+        {actions ? <div className="-ml-2 flex flex-wrap gap-1">{actions}</div> : null}
         {editable ? (
           <Filter label="View" options={TABS} value={tab} onChange={setTab} />
         ) : null}
@@ -108,7 +121,7 @@ export function SkillDialog({
             value={text}
             onChange={(event) => setDraft(event.target.value)}
             spellCheck={false}
-            className="h-[50vh] w-full resize-none rounded-md border border-input bg-transparent p-3 font-mono text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="h-[45vh] w-full resize-none rounded-md border border-input bg-transparent p-3 font-mono text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
         )}
         {tab === "text" && data !== null ? (
