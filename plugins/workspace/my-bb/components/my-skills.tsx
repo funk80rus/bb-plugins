@@ -10,6 +10,7 @@ import { GithubDialog, InstallFromGithub } from "@/components/github-skills";
 import {
   AskAgent,
   Filter,
+  PluginIcon,
   SearchInput,
   Status,
   Switch,
@@ -34,15 +35,12 @@ const SOURCES = [
   { value: "favorites", label: "Favorites" },
   { value: "trash", label: "Trash" },
 ] as const;
-const LAYOUTS = [
-  { value: "groups", label: "Groups" },
-  { value: "flat", label: "One list" },
+const ORDERS = [
+  { value: "name", label: "By name" },
+  { value: "cost", label: "By cost" },
 ] as const;
-const SORT_KEYS = ["name", "source", "tokens", "on"] as const;
 
-type SortKey = (typeof SORT_KEYS)[number];
-type Sort = { key: SortKey; desc: boolean };
-type Layout = (typeof LAYOUTS)[number]["value"];
+type Order = (typeof ORDERS)[number]["value"];
 
 /** The folder that holds the skill's own folder, such as ~/.agents/skills. */
 function skillRoot(skill: { filePath: string }): string {
@@ -66,41 +64,27 @@ const sourceOf = (skill: Row) =>
     ? skillRoot(skill)
     : (skill.pluginId ?? (isOwnSkill(skill) ? skillRoot(skill) : "bb"));
 
+/** A folder, a plugin, or bb itself. */
+const groupIcon = (root: string) =>
+  root === "bb" ? "Box" : /[\\/]/.test(root) ? "Folder" : "Puzzle";
+
 /** View choices that should survive closing the page. */
-const VIEW_KEY = "my-bb.skills.view";
-type View = { layout: Layout; sort: Sort; collapsed: string[] };
-const DEFAULT_VIEW: View = {
-  layout: "groups",
-  sort: { key: "name", desc: false },
-  collapsed: [],
-};
+const VIEW_KEY = "my-bb.skills.view.v2";
+type View = { order: Order; expanded: string[] };
 function readView(): View {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null");
-    if (saved === null || typeof saved !== "object") return DEFAULT_VIEW;
-    const raw = saved as Record<string, unknown>;
-    const sort = (raw.sort ?? {}) as Record<string, unknown>;
-    const layout = LAYOUTS.find((item) => item.value === raw.layout)?.value;
-    const key = SORT_KEYS.find((item) => item === sort.key);
+    const raw = (saved ?? {}) as Record<string, unknown>;
     return {
-      layout: layout ?? DEFAULT_VIEW.layout,
-      sort: { key: key ?? "name", desc: sort.desc === true },
-      collapsed: Array.isArray(raw.collapsed)
-        ? raw.collapsed.filter((item): item is string => typeof item === "string")
+      order: raw.order === "cost" ? "cost" : "name",
+      expanded: Array.isArray(raw.expanded)
+        ? raw.expanded.filter((item): item is string => typeof item === "string")
         : [],
     };
   } catch {
-    return DEFAULT_VIEW;
+    return { order: "name", expanded: [] };
   }
 }
-
-/** Fixed column widths, so the header lines up with every row. */
-const COLS = {
-  source: "hidden w-36 shrink-0 truncate sm:block",
-  tokens: "w-14 shrink-0 text-right tabular-nums",
-  star: "w-7 shrink-0",
-  on: "flex w-9 shrink-0 justify-end",
-};
 
 export function MySkills() {
   const sdk = useSdk();
@@ -162,31 +146,15 @@ export function MySkills() {
   };
   const matches = (skill: Row) =>
     `${skill.name} ${skill.description ?? ""}`.toLowerCase().includes(needle);
-  const rows = [...data.off, ...data.on].filter(
-    (skill) => isShown(skill) && matches(skill),
-  );
-  const { sort } = view;
-  const byName = (a: Row, b: Row) => a.name.localeCompare(b.name);
-  const compare = (a: Row, b: Row) => {
-    const result =
-      sort.key === "tokens"
-        ? cost(a) - cost(b)
-        : sort.key === "source"
-          ? sourceOf(a).localeCompare(sourceOf(b))
-          : sort.key === "on"
-            ? Number("id" in a) - Number("id" in b)
-            : byName(a, b);
-    return (sort.desc ? -result : result) || byName(a, b);
-  };
   const groups = new Map<string, Row[]>();
-  if (view.layout === "flat") {
-    if (rows.length > 0) groups.set("", rows);
-  } else {
-    for (const skill of rows) {
-      const root = sourceOf(skill);
-      groups.set(root, [...(groups.get(root) ?? []), skill]);
-    }
+  for (const skill of [...data.off, ...data.on]) {
+    if (!isShown(skill) || !matches(skill)) continue;
+    const root = sourceOf(skill);
+    groups.set(root, [...(groups.get(root) ?? []), skill]);
   }
+  const byName = (a: Row, b: Row) => a.name.localeCompare(b.name);
+  const compare = (a: Row, b: Row) =>
+    view.order === "cost" ? cost(b) - cost(a) || byName(a, b) : byName(a, b);
   const linked = [...data.facts.values()].some((item) => item.github !== null);
   const act = (key: string, failure: string, work: () => Promise<unknown>) =>
     void run(key, failure, async () => {
@@ -196,25 +164,18 @@ export function MySkills() {
         await reload();
       }
     });
-  const toggleSort = (key: SortKey) =>
-    setView({
-      sort:
-        sort.key === key
-          ? { key, desc: !sort.desc }
-          : { key, desc: key === "tokens" || key === "on" },
-    });
   const toggleGroup = (root: string) =>
     setView({
-      collapsed: view.collapsed.includes(root)
-        ? view.collapsed.filter((item) => item !== root)
-        : [...view.collapsed, root],
+      expanded: view.expanded.includes(root)
+        ? view.expanded.filter((item) => item !== root)
+        : [...view.expanded, root],
     });
   const setFavorite = (skill: Row, on: boolean) =>
     act(`skill:${skill.filePath}`, "Could not change favorites", () =>
       rpc.call("set_favorite_skill", { key: favoriteKey(skill), on }),
     );
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4">
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
           <SearchInput label="Search skills" value={query} onChange={setQuery} />
@@ -261,10 +222,10 @@ export function MySkills() {
                 </Button>
               ) : null}
               <Filter
-                label="Layout"
-                options={LAYOUTS}
-                value={view.layout}
-                onChange={(layout) => setView({ layout })}
+                label="Order"
+                options={ORDERS}
+                value={view.order}
+                onChange={(order) => setView({ order })}
               />
             </div>
           )}
@@ -281,40 +242,7 @@ export function MySkills() {
               : "No skills here yet."}
         </Status>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground">
-            <SortHeader
-              label="Name"
-              sortKey="name"
-              sort={sort}
-              onSort={toggleSort}
-              className="min-w-0 flex-1"
-            />
-            {view.layout === "flat" ? (
-              <SortHeader
-                label="Source"
-                sortKey="source"
-                sort={sort}
-                onSort={toggleSort}
-                className={COLS.source}
-              />
-            ) : null}
-            <SortHeader
-              label="Tokens"
-              sortKey="tokens"
-              sort={sort}
-              onSort={toggleSort}
-              className={cn(COLS.tokens, "justify-end")}
-            />
-            <span className={COLS.star} />
-            <SortHeader
-              label="On"
-              sortKey="on"
-              sort={sort}
-              onSort={toggleSort}
-              className={COLS.on}
-            />
-          </div>
+        <div className="grid grid-flow-row-dense gap-2 sm:grid-cols-2">
           {[...groups]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([root, skills]) => {
@@ -322,78 +250,74 @@ export function MySkills() {
                 (skill) => !("id" in skill) || canSwitchSkill(skill),
               );
               const anyOn = switchable.some((skill) => "id" in skill);
-              // A search shows every match, even in a folded group.
-              const folded = needle === "" && view.collapsed.includes(root);
+              // A search or a single group shows its skills right away.
+              const forced = needle !== "" || groups.size === 1;
+              const open =
+                forced || view.expanded.includes(root);
               const onCount = skills.filter((skill) => "id" in skill).length;
               return (
-                <section key={root || "all"} className="border-b border-border last:border-b-0">
-                  {root === "" ? null : (
-                    <div className="flex items-center gap-2 bg-muted/40 px-3 py-1.5">
-                      <button
-                        type="button"
-                        aria-expanded={!folded}
-                        onClick={() => toggleGroup(root)}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-xs font-medium"
-                      >
-                        <Icon
-                          name="ChevronRight"
-                          className={cn(
-                            "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                            !folded && "rotate-90",
-                          )}
-                        />
-                        <span className="truncate">{root}</span>
-                        <span className="shrink-0 font-normal text-muted-foreground">
-                          {source === "plugins"
-                            ? skills.length
-                            : `${onCount}/${skills.length}`}
-                        </span>
-                      </button>
-                      <span
-                        className={cn(COLS.tokens, "text-[11px] text-muted-foreground")}
-                        title="Tokens in every thread from the skills here that are on"
-                      >
-                        {compactNumber.format(total(skills))}
-                      </span>
-                      <span className={COLS.star} />
-                      <span className={COLS.on}>
-                        {source === "mine" && needle === "" && switchable.length > 0 ? (
-                          <Switch
-                            checked={anyOn}
-                            disabled={busy !== null}
-                            label={`All skills in ${root}`}
-                            onChange={(on) =>
-                              act(root, `Could not turn ${root} ${on ? "on" : "off"}`, () =>
-                                rpc.call("set_skill_group", {
-                                  filePaths: switchable.map((skill) => skill.filePath),
-                                  on,
-                                }),
-                              )
-                            }
-                          />
-                        ) : null}
-                      </span>
-                    </div>
+                <section
+                  key={root}
+                  className={cn(
+                    "rounded-lg border border-border bg-card",
+                    open && "sm:col-span-2",
                   )}
-                  {folded ? null : (
-                    <ul
-                      className={cn(
-                        "divide-y divide-border",
-                        root !== "" && "border-t border-border",
-                      )}
+                >
+                  <div className="flex items-center gap-2 p-2 pr-3">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() => (forced ? undefined : toggleGroup(root))}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
                     >
+                      <PluginIcon icon={groupIcon(root)} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {root}
+                        </span>
+                        <span className="block text-[11px] text-muted-foreground">
+                          {source === "plugins"
+                            ? `${skills.length} skills`
+                            : `${onCount} of ${skills.length} on`}
+                          {` · ~${compactNumber.format(total(skills))} tokens`}
+                        </span>
+                      </span>
+                      <Icon
+                        name="ChevronRight"
+                        className={cn(
+                          "size-4 shrink-0 text-muted-foreground transition-transform",
+                          open && "rotate-90",
+                        )}
+                      />
+                    </button>
+                    {source === "mine" && needle === "" && switchable.length > 0 ? (
+                      <Switch
+                        checked={anyOn}
+                        disabled={busy !== null}
+                        label={`All skills in ${root}`}
+                        onChange={(on) =>
+                          act(root, `Could not turn ${root} ${on ? "on" : "off"}`, () =>
+                            rpc.call("set_skill_group", {
+                              filePaths: switchable.map((skill) => skill.filePath),
+                              on,
+                            }),
+                          )
+                        }
+                      />
+                    ) : null}
+                  </div>
+                  {open ? (
+                    <ul className="grid gap-1.5 border-t border-border p-2 sm:grid-cols-2 md:grid-cols-3">
                       {[...skills].sort(compare).map((skill) => (
-                        <SkillRow
+                        <SkillTile
                           key={skill.filePath}
                           skill={skill}
-                          source={view.layout === "flat" ? sourceOf(skill) : null}
                           tokens={manual(skill) ? null : countListing(skill)}
                           starred={data.favorites.has(favoriteKey(skill))}
                           facts={data.facts.get(skill.filePath)}
                           busy={busy !== null}
                           onOpen={() => setOpened(skill)}
                           onUpdate={() => setUpdating(skill.filePath)}
-                          onStar={(on) => setFavorite(skill, on)}
                           onSwitch={(next) =>
                             act(
                               `skill:${skill.filePath}`,
@@ -408,7 +332,7 @@ export function MySkills() {
                         />
                       ))}
                     </ul>
-                  )}
+                  ) : null}
                 </section>
               );
             })}
@@ -445,7 +369,7 @@ export function MySkills() {
   );
 }
 
-/** The skill's dialog, with the facts and actions that left the row. */
+/** The skill's dialog, with the facts and actions that are not on the tile. */
 function OpenedSkill({
   skill,
   facts,
@@ -513,75 +437,48 @@ function OpenedSkill({
   );
 }
 
-/** A column title that sorts the list; a second click reverses it. */
-function SortHeader({
-  label,
-  sortKey,
-  sort,
-  onSort,
-  className,
-}: {
-  label: string;
-  sortKey: SortKey;
-  sort: Sort;
-  onSort: (key: SortKey) => void;
-  className?: string;
-}) {
-  const active = sort.key === sortKey;
-  return (
-    <button
-      type="button"
-      onClick={() => onSort(sortKey)}
-      aria-label={`Sort by ${label.toLowerCase()}`}
-      aria-pressed={active}
-      className={cn(
-        "flex cursor-pointer items-center gap-0.5 hover:text-foreground",
-        active && "text-foreground",
-        className,
-      )}
-    >
-      {label}
-      {active ? <span aria-hidden>{sort.desc ? "↓" : "↑"}</span> : null}
-    </button>
-  );
-}
-
-/** One line per skill: the description and the rest are in its dialog. */
-function SkillRow({
+/** A skill's name and switch; everything else is in its dialog. */
+function SkillTile({
   skill,
-  source,
   tokens,
   starred,
   facts,
   busy,
   onOpen,
   onUpdate,
-  onStar,
   onSwitch,
 }: {
   skill: Row;
-  source: string | null;
   tokens: number | null;
   starred: boolean;
   facts: SkillFacts | undefined;
   busy: boolean;
   onOpen: () => void;
   onUpdate: () => void;
-  onStar: (on: boolean) => void;
   onSwitch: (on: boolean) => void;
 }) {
   const on = "id" in skill;
   return (
-    <li className="group flex min-h-9 items-center gap-2 px-3 py-1 hover:bg-muted/40">
+    <li className="flex min-h-9 items-center gap-2 rounded-md border border-border px-2.5 py-1 hover:bg-muted/40">
       <button
         type="button"
         onClick={onOpen}
+        title={
+          tokens === null
+            ? "Manual: takes no context until you call it"
+            : `~${tokens} tokens in every thread${on ? "" : " when it is on"}`
+        }
         className={cn(
-          "min-w-0 flex-1 cursor-pointer truncate text-left text-sm",
+          "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-sm",
           on ? "" : "text-muted-foreground",
         )}
       >
-        {skill.name}
+        <span className="truncate">{skill.name}</span>
+        {starred ? (
+          <span className="shrink-0 text-muted-foreground" aria-label="Favorite">
+            <Star filled small />
+          </span>
+        ) : null}
       </button>
       {facts?.github?.updateAvailable ? (
         <Button
@@ -594,64 +491,25 @@ function SkillRow({
           Update
         </Button>
       ) : null}
-      {source === null ? null : (
-        <span className={cn(COLS.source, "text-[11px] text-muted-foreground")}>
-          {source}
-        </span>
-      )}
-      <span className={cn(COLS.tokens, "text-[11px] text-muted-foreground")}>
-        {tokens === null ? (
-          <span title="Takes no context until you call it">manual</span>
-        ) : (
-          <span
-            title={
-              on
-                ? "About this many tokens in every thread"
-                : "About this many tokens in every thread when it is on"
-            }
-          >
-            {compactNumber.format(tokens)}
-          </span>
-        )}
-      </span>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={cn(
-          COLS.star,
-          "size-7",
-          starred
-            ? "text-foreground"
-            : "text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-50",
-        )}
-        disabled={busy}
-        aria-pressed={starred}
-        aria-label={`Favorite ${skill.name}`}
-        onClick={() => onStar(!starred)}
-      >
-        <Star filled={starred} />
-      </Button>
-      <span className={COLS.on}>
-        {!on || canSwitchSkill(skill) ? (
-          <Switch
-            checked={on}
-            disabled={busy}
-            label={skill.name}
-            onChange={onSwitch}
-          />
-        ) : null}
-      </span>
+      {!on || canSwitchSkill(skill) ? (
+        <Switch
+          checked={on}
+          disabled={busy}
+          label={skill.name}
+          onChange={onSwitch}
+        />
+      ) : null}
     </li>
   );
 }
 
 /** bb's icon set has no star. */
-function Star({ filled }: { filled: boolean }) {
+function Star({ filled, small = false }: { filled: boolean; small?: boolean }) {
   return (
     <svg
       aria-hidden
       viewBox="0 0 24 24"
-      className="size-4"
+      className={small ? "size-3" : "size-4"}
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={1.5}
