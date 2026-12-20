@@ -338,7 +338,12 @@ export function MySkills() {
       {opened === null ? null : (
         <OpenedSkill
           key={opened.filePath}
-          skill={opened}
+          // The list's fresh row, so a version switch shows its description.
+          skill={
+            [...data.off, ...data.on].find(
+              (skill) => skill.filePath === opened.filePath,
+            ) ?? opened
+          }
           facts={data.facts.get(opened.filePath)}
           manual={manual(opened)}
           starred={data.favorites.has(favoriteKey(opened))}

@@ -47,6 +47,17 @@ roll it back in My BB → My skills. A plugin's skills have no versions.
 
 ```
 bb my-bb save-version <skill-name>
+bb my-bb save-version <skill-name> --label 4.0          # name it; named versions are never dropped
+bb my-bb save-version <skill-name> --from <folder> --label 3.1   # keep an older copy as a version
+```
+
+The user switches versions in the skill's card (Versions tab). One version is
+active: its files are in the skill's folder, so the chat command stays the same
+and runs the version chosen there. Switching saves the files there first.
+
+```
+bb my-bb versions <skill-name>                 # * marks the active one
+bb my-bb use-version <skill-name> <name|id>    # switch, as the card does
 ```
 
 Do not delete a skill's folder yourself: the trash button in My BB keeps it

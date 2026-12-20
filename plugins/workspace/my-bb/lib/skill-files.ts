@@ -45,10 +45,20 @@ export function readFrontmatter(text: string) {
   }
   const field = (key: string) =>
     typeof fields[key] === "string" ? (fields[key] as string).trim() : "";
+  const metadata =
+    typeof fields.metadata === "object" && fields.metadata !== null
+      ? (fields.metadata as Record<string, unknown>)
+      : {};
+  const version = fields.version ?? metadata.version;
   return {
     name: field("name"),
     description: field("description"),
     manualOnly: String(fields["disable-model-invocation"]) === "true",
+    /** The skill's own version field, top-level or under metadata. */
+    version:
+      typeof version === "string" || typeof version === "number"
+        ? String(version).trim()
+        : "",
   };
 }
 

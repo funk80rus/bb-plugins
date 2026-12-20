@@ -1,6 +1,9 @@
 // My BB backend: the change log, per-item notes, and the setup export.
 // Everything else on the page reads and writes bb directly through the SDK.
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import {
   PluginCliError,
   cliCommand,
@@ -39,7 +42,7 @@ import {
   styleInputSchema,
 } from "./lib/interface-changes";
 import { canSwitchSkill, changedPreferences, isMine } from "./lib/setup";
-import { fileChangeSchema } from "./lib/skill-files";
+import { fileChangeSchema, readFrontmatter } from "./lib/skill-files";
 import { listSkillFacts, skillFactsSchema } from "./lib/skill-facts";
 import {
   checkoutSchema,
@@ -48,8 +51,10 @@ import {
 } from "./lib/skill-github";
 import {
   createSkillStore,
+  skillVersionsSchema,
   trashedSkillSchema,
-  versionSchema,
+  versionLabelSchema,
+  type ListedVersion,
 } from "./lib/skill-store";
 import {
   createSkillSwitch,
@@ -231,13 +236,25 @@ export const rpcContract = defineRpcContract({
     }),
     output: okSchema,
   },
-  skill_versions: { input: skillInput, output: z.array(versionSchema) },
+  skill_versions: { input: skillInput, output: skillVersionsSchema },
   diff_skill_version: {
     input: skillInput.extend({ id: z.string() }),
     output: z.array(fileChangeSchema),
   },
-  restore_skill_version: {
+  /** Puts a saved version's files in the skill's folder; same command. */
+  switch_skill_version: {
     input: skillInput.extend({ id: z.string() }),
+    output: okSchema,
+  },
+  save_skill_version: {
+    input: skillInput.extend({ label: versionLabelSchema.nullable() }),
+    output: z.object({ saved: z.boolean() }),
+  },
+  name_skill_version: {
+    input: skillInput.extend({
+      id: z.string(),
+      label: versionLabelSchema.nullable(),
+    }),
     output: okSchema,
   },
   trashed_skills: { input: z.null(), output: z.array(trashedSkillSchema) },
@@ -297,6 +314,59 @@ ${list}
 6. Один раз перезапусти мост: launchctl kickstart -k gui/$(id -u)/local.mcp-proxy. Затем проверь каждый: bb mcp-gateway test <имя>, и bb my-bb mcp-updates --refresh.
 
 Отчёт на русском: что обновилось, что нет и почему, как откатить.`;
+}
+
+function ambiguous(found: { filePath: string }[]) {
+  return new PluginCliError(`${found.length} of the user's skills have this name`, {
+    code: "skill_ambiguous",
+    hint: `Use My BB → My skills for one of: ${found.map((skill) => skill.filePath).join(", ")}`,
+  });
+}
+
+function parseLabel(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const label = versionLabelSchema.safeParse(value);
+  if (!label.success) {
+    throw new PluginCliError("the version name has a wrong length", {
+      code: "invalid_label",
+      hint: "Use 1-40 characters, such as 3.1.",
+    });
+  }
+  return label.data;
+}
+
+/** A folder with this skill's SKILL.md, to keep as one of its versions. */
+async function readSkillFolder(
+  path: string,
+  name: string,
+  cwd: string | undefined,
+): Promise<string> {
+  const folder = isAbsolute(path) ? path : resolve(cwd ?? homedir(), path);
+  const text = await readFile(join(folder, "SKILL.md"), "utf8").catch(
+    () => null,
+  );
+  if (text === null) {
+    throw new PluginCliError(`no SKILL.md in ${folder}`, {
+      code: "not_a_skill",
+      hint: "Pass the skill's folder, the one with SKILL.md in it.",
+    });
+  }
+  const found = readFrontmatter(text).name;
+  if (found !== "" && found !== name) {
+    throw new PluginCliError(`${folder} holds the skill ${found}, not ${name}`, {
+      code: "other_skill",
+    });
+  }
+  return folder;
+}
+
+/** By id, then by name, then by the version the text names (newest first). */
+function pickVersion(versions: ListedVersion[], wanted: string) {
+  return (
+    versions.find((item) => item.id === wanted) ??
+    versions.find((item) => item.label === wanted) ??
+    versions.find((item) => item.title === wanted)
+  );
 }
 
 export default function plugin(bb: BbPluginApi) {
@@ -643,11 +713,22 @@ export default function plugin(bb: BbPluginApi) {
     read_skill: ({ filePath }) => skillStore.read(filePath),
     save_skill: ({ filePath, content, revision }) =>
       change(() => skillStore.save(filePath, content, revision)),
-    skill_versions: ({ filePath }) => skillStore.versions(filePath),
+    skill_versions: ({ filePath }) => skillStore.listVersions(filePath),
     diff_skill_version: ({ filePath, id }) =>
       skillStore.diffVersion(filePath, id),
-    restore_skill_version: ({ filePath, id }) =>
-      change(() => skillStore.restoreVersion(filePath, id)),
+    switch_skill_version: ({ filePath, id }) =>
+      change(() => skillStore.switchVersion(filePath, id)),
+    save_skill_version: async ({ filePath, label }) => {
+      let saved = false;
+      await change(async () => {
+        saved = await skillStore.saveVersion(filePath, "Saved in My BB", {
+          ...(label !== null && { label }),
+        });
+      });
+      return { saved };
+    },
+    name_skill_version: ({ filePath, id, label }) =>
+      change(() => skillStore.setLabel(filePath, id, label)),
     trashed_skills: () => skillStore.trash(),
     trash_skill: ({ filePath }) =>
       change(() => skillStore.moveToTrash(filePath)),
@@ -693,6 +774,32 @@ export default function plugin(bb: BbPluginApi) {
   });
 
   const json = { type: "boolean", description: "Emit JSON" } as const;
+
+  /** The user's skills with this name, on or off. */
+  async function findOwnSkills(name: string) {
+    const [on, off] = await Promise.all([listBbSkills(bb), skillSwitch.list()]);
+    const found = [
+      ...new Map(
+        [...on.filter(canSwitchSkill), ...off]
+          .filter((skill) => skill.name === name)
+          .map((skill) => [skill.filePath, skill] as const),
+      ).values(),
+    ];
+    if (found.length === 0) {
+      throw new PluginCliError(`no skill ${name} of the user`, {
+        code: "skill_not_found",
+        hint: "Run `bb skill list` to see names. Plugin skills have no versions.",
+      });
+    }
+    return found;
+  }
+
+  async function findOwnSkill(name: string) {
+    const found = await findOwnSkills(name);
+    if (found.length > 1) throw ambiguous(found);
+    return found[0]!;
+  }
+
   bb.cli.register(
     defineCli({
       name: "my-bb",
@@ -887,27 +994,44 @@ export default function plugin(bb: BbPluginApi) {
           positionals: [
             { name: "skill", description: "Skill name", required: true },
           ],
-          options: { json },
-          async run(input) {
+          options: {
+            label: {
+              type: "string",
+              description:
+                "Name the version, such as 3.1. Named versions are never dropped.",
+            },
+            from: {
+              type: "string",
+              description:
+                "Save this folder (an older copy of the skill) as a version instead",
+            },
+            json,
+          },
+          async run(input, ctx) {
             const { skill: name } = input.positionals;
-            const [on, off] = await Promise.all([
-              listBbSkills(bb),
-              skillSwitch.list(),
-            ]);
-            const found = [...on.filter(canSwitchSkill), ...off].filter(
-              (skill) => skill.name === name,
-            );
-            if (found.length === 0) {
-              throw new PluginCliError(`no skill ${name} of the user`, {
-                code: "skill_not_found",
-                hint: "Run `bb skill list` to see names. Plugin skills have no versions.",
-              });
-            }
+            const label = parseLabel(input.options.label);
+            const found = await findOwnSkills(name);
+            const from =
+              input.options.from === undefined
+                ? undefined
+                : await readSkillFolder(input.options.from, name, ctx.cwd);
+            if (from !== undefined && found.length > 1) throw ambiguous(found);
             const saved = await serialize(async () => {
               const results: boolean[] = [];
               for (const { filePath } of found) {
                 results.push(
-                  await skillStore.saveVersion(filePath, "Before an agent's edit"),
+                  await skillStore.saveVersion(
+                    filePath,
+                    from !== undefined
+                      ? "Added from a folder"
+                      : label !== undefined
+                        ? "Saved as a named version"
+                        : "Before an agent's edit",
+                    {
+                      ...(label !== undefined && { label }),
+                      ...(from !== undefined && { from }),
+                    },
+                  ),
                 );
               }
               changed();
@@ -916,10 +1040,80 @@ export default function plugin(bb: BbPluginApi) {
             return {
               exitCode: 0,
               stdout: input.options.json
-                ? JSON.stringify({ skill: name, saved })
+                ? JSON.stringify({ skill: name, saved, label: label ?? null })
                 : saved
-                  ? `Saved a version of ${name}`
-                  : `${name} has not changed since its last version`,
+                  ? `Saved a version of ${name}${label ? ` as ${label}` : ""}`
+                  : `${name} has these files in a saved version already${label ? `; it is named ${label} now` : ""}`,
+            };
+          },
+        }),
+        versions: cliCommand({
+          summary: "List a skill's saved versions and the one agents run",
+          positionals: [
+            { name: "skill", description: "Skill name", required: true },
+          ],
+          options: { json },
+          async run(input) {
+            const { filePath } = await findOwnSkill(input.positionals.skill);
+            const { versions, current } =
+              await skillStore.listVersions(filePath);
+            if (input.options.json) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify({ filePath, current, versions }),
+              };
+            }
+            const lines = versions.map(
+              (item) =>
+                `${item.active ? "*" : " "} ${(item.title ?? "—").padEnd(12)} ${item.createdAt.slice(0, 16).replace("T", " ")}  ${item.id}  ${item.reason}`,
+            );
+            if (!current.saved) {
+              lines.unshift(
+                `* ${(current.title ?? "—").padEnd(12)} (the files now; not saved as a version)`,
+              );
+            }
+            return {
+              exitCode: 0,
+              stdout:
+                lines.length > 0
+                  ? lines.join("\n")
+                  : `${input.positionals.skill} has no saved versions`,
+            };
+          },
+        }),
+        "use-version": cliCommand({
+          summary:
+            "Make a saved version the one agents run; the command stays the same",
+          positionals: [
+            { name: "skill", description: "Skill name", required: true },
+            {
+              name: "version",
+              description: "Version name, such as 3.1, or its id",
+              required: true,
+            },
+          ],
+          options: { json },
+          async run(input) {
+            const { skill: name, version: wanted } = input.positionals;
+            const { filePath } = await findOwnSkill(name);
+            const { versions, current } =
+              await skillStore.listVersions(filePath);
+            const chosen = pickVersion(versions, wanted);
+            if (chosen === undefined) {
+              throw new PluginCliError(`${name} has no version ${wanted}`, {
+                code: "version_not_found",
+                hint: `Run \`bb my-bb versions ${name}\` to see them.`,
+              });
+            }
+            await change(() => skillStore.switchVersion(filePath, chosen.id));
+            const title = chosen.title ?? chosen.id;
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify({ skill: name, active: chosen.id, title })
+                : chosen.active
+                  ? `${name} already runs ${title}`
+                  : `${name} runs ${title} now${current.title ? ` (was ${current.title})` : ""}`,
             };
           },
         }),

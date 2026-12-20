@@ -1,10 +1,11 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { useRpc, useSdk } from "@get-bb/plugin-sdk/app";
+import { useRealtime, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "../server";
 import { Filter, List, Status, useAction, useLoad } from "@/components/shared";
 import { SkillChanges } from "@/components/skill-changes";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import type { Skill } from "@/lib/load-skills";
 import { canSwitchSkill } from "@/lib/setup";
-import type { Version } from "@/lib/skill-store";
+import type { ListedVersion, Version } from "@/lib/skill-store";
 import type { DisabledSkill } from "@/lib/skill-switch";
 import { countTokens } from "@/lib/tokens";
 import { formatHomePathForDisplay } from "@/lib/utils";
@@ -98,17 +99,14 @@ export function SkillDialog({
         {tab === "versions" ? (
           <Versions
             filePath={skill.filePath}
+            name={skill.name}
             busy={busy !== null}
-            onRestore={(version) =>
-              void run("restore", "Could not restore the version", async () => {
-                if (dirty && !window.confirm("Discard your changes?")) return;
-                await rpc.call("restore_skill_version", {
-                  filePath: skill.filePath,
-                  id: version.id,
-                });
-                await finish(`${skill.name} restored`);
-              })
-            }
+            run={run}
+            canLeave={() => !dirty || window.confirm("Discard your changes?")}
+            onSwitched={async () => {
+              setDraft(null);
+              await onSaved();
+            }}
           />
         ) : data === null ? (
           <Status error={error} onRetry={() => void reload()}>
@@ -154,31 +152,116 @@ export function SkillDialog({
   );
 }
 
+const time = (version: Version) =>
+  new Date(version.createdAt).toLocaleString("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+const titleOf = (version: ListedVersion) => version.title ?? time(version);
+
+function ActiveBadge() {
+  return (
+    <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
+      Active
+    </span>
+  );
+}
+
+/**
+ * The skill's saved versions; one is active, which is the one agents run.
+ * Switching keeps the folder and the command, and puts that version's files
+ * there; the files there now are saved first, so one can switch back.
+ */
 function Versions({
   filePath,
+  name,
   busy,
-  onRestore,
+  run,
+  canLeave,
+  onSwitched,
 }: {
   filePath: string;
+  name: string;
   busy: boolean;
-  onRestore: (version: Version) => void;
+  run: ReturnType<typeof useAction>["run"];
+  /** Asks before unsaved edits of the text are dropped. */
+  canLeave: () => boolean;
+  onSwitched: () => Promise<void>;
 }) {
   const rpc = useRpc<typeof rpcContract>();
-  const [opened, setOpened] = useState<Version | null>(null);
+  const [opened, setOpened] = useState<ListedVersion | null>(null);
+  /** id null: naming the files agents run now, which saves them. */
+  const [naming, setNaming] = useState<{ id: string | null; text: string } | null>(
+    null,
+  );
   const { data, error, reload } = useLoad(
     useCallback(() => rpc.call("skill_versions", { filePath }), [rpc, filePath]),
   );
-  const time = (version: Version) =>
-    new Date(version.createdAt).toLocaleString("en", {
-      dateStyle: "medium",
-      timeStyle: "short",
+  useRealtime("changed", () => void reload());
+  const use = (version: ListedVersion) =>
+    void run("switch", "Could not switch the version", async () => {
+      if (!canLeave()) return;
+      await rpc.call("switch_skill_version", { filePath, id: version.id });
+      toast.success(`${name}: ${titleOf(version)} is active`);
+      setOpened(null);
+      await onSwitched();
+      await reload();
     });
+  const submitName = () => {
+    if (naming === null) return;
+    const label = naming.text.trim() === "" ? null : naming.text.trim();
+    void run("name", "Could not name the version", async () => {
+      if (naming.id === null) {
+        await rpc.call("save_skill_version", { filePath, label });
+        toast.success(label ? `Saved as ${label}` : "Saved as a version");
+      } else {
+        await rpc.call("name_skill_version", { filePath, id: naming.id, label });
+      }
+      setNaming(null);
+      await reload();
+    });
+  };
+  const nameForm = (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submitName();
+      }}
+    >
+      <Input
+        autoFocus
+        aria-label="Version name"
+        placeholder="Name, such as 3.1"
+        maxLength={40}
+        value={naming?.text ?? ""}
+        onChange={(event) =>
+          setNaming((current) =>
+            current === null ? null : { ...current, text: event.target.value },
+          )
+        }
+        className="h-8 max-w-[14rem]"
+      />
+      <Button type="submit" size="sm" disabled={busy}>
+        Save
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        onClick={() => setNaming(null)}
+      >
+        Cancel
+      </Button>
+    </form>
+  );
   if (opened !== null) {
     return (
       <>
         <p className="text-xs text-muted-foreground">
-          What restoring the copy from {time(opened)} changes. The current copy
-          is saved first.
+          What switching to {titleOf(opened)} changes. The files agents run now
+          are saved as a version first, so you can switch back.
         </p>
         <VersionChanges filePath={filePath} id={opened.id} />
         <DialogFooter>
@@ -189,8 +272,8 @@ function Versions({
           >
             Back
           </Button>
-          <Button disabled={busy} onClick={() => onRestore(opened)}>
-            Restore
+          <Button disabled={busy} onClick={() => use(opened)}>
+            Use this version
           </Button>
         </DialogFooter>
       </>
@@ -203,34 +286,104 @@ function Versions({
       </Status>
     );
   }
-  if (data.length === 0) {
-    return (
-      <Status>
-        No versions yet. My BB saves one before each edit and update.
-      </Status>
-    );
-  }
+  const { versions, current } = data;
   return (
-    <div className="max-h-[55vh] overflow-y-auto">
-      <List>
-        {data.map((version) => (
-          <li key={version.id} className="flex items-center gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm">{time(version)}</div>
-              <p className="text-xs text-muted-foreground">{version.reason}</p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`Compare with ${time(version)}`}
-              onClick={() => setOpened(version)}
-            >
-              Compare
-            </Button>
-          </li>
-        ))}
-      </List>
-    </div>
+    <>
+      <div className="max-h-[55vh] overflow-y-auto">
+        <List>
+          {current.saved ? null : (
+            <li className="flex items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                {naming?.id === null ? (
+                  nameForm
+                ) : (
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="truncate font-medium">
+                      {current.title ?? "Current files"}
+                    </span>
+                    <ActiveBadge />
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  What agents run now. Not saved as a version yet.
+                </p>
+              </div>
+              {naming?.id === null ? null : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    setNaming({ id: null, text: current.title ?? "" })
+                  }
+                >
+                  Save as version
+                </Button>
+              )}
+            </li>
+          )}
+          {versions.map((version) => (
+            <li key={version.id} className="flex items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                {naming?.id === version.id ? (
+                  nameForm
+                ) : (
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="truncate font-medium">
+                      {titleOf(version)}
+                    </span>
+                    {version.active ? <ActiveBadge /> : null}
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {version.title === null ? "" : `${time(version)} · `}
+                  {version.reason}
+                </p>
+              </div>
+              {naming?.id === version.id ? null : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  disabled={busy}
+                  aria-label={`Rename ${titleOf(version)}`}
+                  onClick={() =>
+                    setNaming({ id: version.id, text: version.label ?? "" })
+                  }
+                >
+                  Rename
+                </Button>
+              )}
+              {version.active ? null : (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Compare with ${titleOf(version)}`}
+                    onClick={() => setOpened(version)}
+                  >
+                    Compare
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    aria-label={`Use ${titleOf(version)}`}
+                    onClick={() => use(version)}
+                  >
+                    Use
+                  </Button>
+                </>
+              )}
+            </li>
+          ))}
+        </List>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {versions.length === 0
+          ? "No versions yet. My BB saves one before each edit, update and switch."
+          : "Agents run the active version. Use puts the chosen version's files in the skill's folder, so the command stays the same; the files there now are saved first. Named versions are kept for good, unnamed ones up to 20."}
+      </p>
+    </>
   );
 }
 

@@ -48,8 +48,12 @@ Sidebar page with your whole bb setup.
 - `lib/roles.ts`: shows and edits the roles and teams of the Agent Roles plugin
   through its RPC, and the `@` mention that gives a thread a role.
 - `lib/skill-switch.ts`: a switched-off skill is moved to `skills-disabled`.
-- `lib/skill-store.ts`: saved versions (last 20 per skill) and the trash, as plain
-  folders in `~/.agents/skills-backups`.
+- `lib/skill-store.ts`: saved versions and the trash, as plain folders in
+  `~/.agents/skills-backups`. A version can have a name (such as `3.1`); named
+  versions are kept for good, unnamed ones up to 20 per skill. The skill card's
+  Versions tab marks the active version and switches to another one in place:
+  the folder and the chat command stay, the files change
+  (`bb my-bb versions`, `bb my-bb use-version`).
 - `lib/skill-github.ts`: installs and updates skills from public GitHub
   repositories; `lib/skill-sources.ts` remembers where each one came from.
 - `lib/tokens.ts`: the estimate of what a skill adds to every thread.
