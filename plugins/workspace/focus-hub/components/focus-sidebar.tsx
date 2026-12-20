@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   experimental_showErrorToast as showErrorToast,
   experimental_useProviders as useProviders,
@@ -169,6 +169,35 @@ export function FocusSidebar({
     if (!newest) return null;
     return nowMs - (newest.createdAt ?? 0) < CHECK_CARD_MS ? newest : null;
   }, [checkThreads, nowMs]);
+
+  // Fill the visible part of the sidebar so the update-check card can sit at
+  // its bottom even when the list is short.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [fillHeight, setFillHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !latestCheck) {
+      setFillHeight(null);
+      return;
+    }
+    let scroller: HTMLElement | null = root.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement;
+    }
+    if (!scroller) return;
+    const el = scroller;
+    const measure = () => {
+      const offset =
+        root.getBoundingClientRect().top -
+        el.getBoundingClientRect().top +
+        el.scrollTop;
+      setFillHeight(Math.max(0, el.clientHeight - offset));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [latestCheck]);
 
   const latestActivityByProject = useMemo(() => {
     const map = new Map<string, number>();
@@ -354,7 +383,11 @@ export function FocusSidebar({
   };
 
   return (
-    <div className="flex min-h-0 flex-col px-2 pb-3 pt-1 text-sidebar-foreground">
+    <div
+      ref={rootRef}
+      style={fillHeight !== null ? { minHeight: fillHeight } : undefined}
+      className="flex min-h-0 flex-col px-2 pb-3 pt-1 text-sidebar-foreground"
+    >
       {/* Segmented control: Focus | Projects | History */}
       <div
         role="tablist"
