@@ -12,12 +12,11 @@ const FOOTER_SELECTOR = '[data-sidebar="footer"]';
 const HOST_ATTR = "data-focus-hub-update-checks";
 
 /**
- * Threads that the after-update automation made, kept at the bottom of the
- * sidebar right above the footer (provider usage, update button), apart from
- * the other threads.
+ * The latest check the after-update automation made, as one card at the top
+ * of the sidebar footer, right above provider usage.
  */
 export function UpdateChecksDock({
-  threads,
+  thread,
   projects,
   projectIcons,
   providerById,
@@ -27,7 +26,7 @@ export function UpdateChecksDock({
   quickCompleteEnabled,
   onNavigate,
 }: {
-  threads: readonly PluginSidebarThread[];
+  thread: PluginSidebarThread | null;
   projects: readonly PluginSidebarProject[];
   projectIcons: Readonly<Record<string, string>>;
   providerById: ReadonlyMap<string, ProviderEntry>;
@@ -39,7 +38,7 @@ export function UpdateChecksDock({
 }) {
   const scope = usePortalScopeProps();
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const visible = threads.length > 0;
+  const visible = thread !== null;
 
   useEffect(() => {
     if (!visible) return;
@@ -47,17 +46,18 @@ export function UpdateChecksDock({
 
     const sync = () => {
       const footer = document.querySelector<HTMLElement>(FOOTER_SELECTOR);
-      if (current?.isConnected && current.nextElementSibling === footer) return;
+      if (current?.isConnected && current.parentElement === footer) return;
       current?.remove();
       current = null;
-      if (!footer?.parentElement) {
+      if (!footer) {
         setHost(null);
         return;
       }
+      // The footer is a flex column: the card goes on top, above usage.
       const el = document.createElement("div");
       el.setAttribute(HOST_ATTR, "");
-      el.style.flexShrink = "0";
-      footer.parentElement.insertBefore(el, footer);
+      el.style.minWidth = "0";
+      footer.prepend(el);
       current = el;
       setHost(el);
     };
@@ -72,29 +72,26 @@ export function UpdateChecksDock({
     };
   }, [visible]);
 
-  if (!visible || !host) return null;
+  if (!thread || !host) return null;
 
   const projectById = new Map(projects.map((p) => [p.id, p]));
 
   return createPortal(
     <div
       {...scope}
-      className="mx-2 max-h-[40vh] space-y-0.5 overflow-y-auto border-t border-sidebar-border/70 pt-2 text-sidebar-foreground"
+      className="min-w-0 overflow-hidden border-t border-sidebar-border/70 pt-2 text-sidebar-foreground"
     >
-      {threads.map((thread) => (
-        <FocusThreadRow
-          key={thread.id}
-          thread={thread}
-          projectName={projectDisplayName(projectById.get(thread.projectId))}
-          projectIconUrl={projectIcons[thread.projectId]}
-          providerById={providerById}
-          childrenByParentId={childrenByParentId}
-          activeThreadId={activeThreadId}
-          nowMs={nowMs}
-          quickCompleteEnabled={quickCompleteEnabled}
-          onNavigate={onNavigate}
-        />
-      ))}
+      <FocusThreadRow
+        thread={thread}
+        projectName={projectDisplayName(projectById.get(thread.projectId))}
+        projectIconUrl={projectIcons[thread.projectId]}
+        providerById={providerById}
+        childrenByParentId={childrenByParentId}
+        activeThreadId={activeThreadId}
+        nowMs={nowMs}
+        quickCompleteEnabled={quickCompleteEnabled}
+        onNavigate={onNavigate}
+      />
     </div>,
     host,
   );

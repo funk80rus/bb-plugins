@@ -44,6 +44,9 @@ const DEFAULT_STATE: SidebarState = {
   personalGroupCollapsed: false,
 };
 
+/** How long the newest update check stays as a card. */
+const CHECK_CARD_MS = 24 * 60 * 60 * 1000;
+
 const TABS: readonly { id: SidebarTab; label: string }[] = [
   { id: "focus", label: "Focus" },
   { id: "projects", label: "Projects" },
@@ -144,24 +147,28 @@ export function FocusSidebar({
     return () => window.clearTimeout(retry);
   }, [rpc, threadCount]);
 
-  const updateCheckThreads = useMemo(
+  // Every check stays out of Focus; only the newest one, for a day and until
+  // it is archived, shows as a card above provider usage.
+  const checkThreads = useMemo(
     () =>
-      sortFocusThreads(
-        threads.filter(
-          (t) =>
-            updateCheckIds.has(t.id) &&
-            !t.isArchived &&
-            !t.isHidden &&
-            !t.isPinned,
-        ),
-        "activity",
+      threads.filter(
+        (t) =>
+          updateCheckIds.has(t.id) &&
+          !t.isArchived &&
+          !t.isHidden &&
+          !t.isPinned,
       ),
     [threads, updateCheckIds],
   );
   const dockedThreadIds = useMemo(
-    () => new Set(updateCheckThreads.map((t) => t.id)),
-    [updateCheckThreads],
+    () => new Set(checkThreads.map((t) => t.id)),
+    [checkThreads],
   );
+  const latestCheck = useMemo(() => {
+    const newest = sortFocusThreads(checkThreads, "created")[0];
+    if (!newest) return null;
+    return nowMs - (newest.createdAt ?? 0) < CHECK_CARD_MS ? newest : null;
+  }, [checkThreads, nowMs]);
 
   const latestActivityByProject = useMemo(() => {
     const map = new Map<string, number>();
@@ -468,7 +475,7 @@ export function FocusSidebar({
       )}
 
       <UpdateChecksDock
-        threads={updateCheckThreads}
+        thread={latestCheck}
         projects={snapshot.projects}
         projectIcons={activeProjectIcons}
         providerById={providerById}
