@@ -113,3 +113,34 @@ export function MultiSelectIcon({ className }: { className?: string }) {
     </Svg>
   );
 }
+
+/** Globe: the web as a research source. */
+export function GlobeIcon({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" />
+    </Svg>
+  );
+}
+
+/** Telegram's paper plane. */
+export function TelegramIcon({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <path d="M21 4.5 2.9 11.6c-.8.3-.8 1.5.1 1.8l4.5 1.5 1.7 5.4c.2.7 1.1.9 1.6.4l2.6-2.4 4.7 3.5c.6.4 1.4.1 1.6-.6L22.3 5.7c.2-.8-.6-1.5-1.3-1.2z" />
+      <path d="m7.5 14.9 10-7-7.6 8.6" />
+    </Svg>
+  );
+}
+
+/** A calendar page. */
+export function CalendarIcon({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </Svg>
+  );
+}

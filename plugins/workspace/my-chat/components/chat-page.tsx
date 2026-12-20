@@ -10,7 +10,13 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { Mode, Source, rpcContract } from "../server";
 import { Greeting } from "@/components/greeting";
-import { ChatIcon, ResearchIcon } from "@/components/icons";
+import {
+  CalendarIcon,
+  ChatIcon,
+  GlobeIcon,
+  ResearchIcon,
+  TelegramIcon,
+} from "@/components/icons";
 import { useChatTree } from "@/lib/chat-tree";
 import { cn } from "@/lib/utils";
 
@@ -70,9 +76,7 @@ function useHome(): string | null {
 
 /** `t/<threadId>` is a session; anything else starts a new one. */
 export function sessionId(subPath: string): string | null {
-  return subPath.startsWith("t/")
-    ? decodeURIComponent(subPath.slice(2))
-    : null;
+  return subPath.startsWith("t/") ? decodeURIComponent(subPath.slice(2)) : null;
 }
 
 const CHAT_CANVAS_TAB = {
@@ -209,6 +213,10 @@ const SOURCE_LABEL: Record<Source, string> = {
   telegram: "Telegram",
   calendar: "Google Calendar",
 };
+const SOURCE_ICON: Record<Source, typeof GlobeIcon> = {
+  telegram: TelegramIcon,
+  calendar: CalendarIcon,
+};
 
 /** Sources added for research sessions, kept between sessions. */
 function useSources() {
@@ -274,6 +282,7 @@ function Sources({
         <span className="text-xs text-muted-foreground">Sources</span>
         <SourceChip
           label="Web"
+          icon={GlobeIcon}
           added={web}
           onToggle={toggleWeb}
           addedHint="On: the agent searches the internet. Click to answer from the model's own knowledge only."
@@ -283,6 +292,7 @@ function Sources({
           <SourceChip
             key={source}
             label={SOURCE_LABEL[source]}
+            icon={SOURCE_ICON[source]}
             added={active.includes(source)}
             onToggle={() => toggle(source)}
             addedHint={`Added: the agent searches your ${SOURCE_LABEL[source]}. Click to remove.`}
@@ -294,15 +304,20 @@ function Sources({
   );
 }
 
-/** Added: filled, with a check and ×. Not added: dashed outline, with a plus. */
+/**
+ * The source's icon leads, so each chip is told apart at a glance. Added:
+ * filled, with ×. Not added: dashed outline, with a plus.
+ */
 function SourceChip({
   label,
+  icon: Icon,
   added,
   onToggle,
   addedHint,
   removedHint,
 }: {
   label: string;
+  icon: typeof GlobeIcon;
   added: boolean;
   onToggle: () => void;
   addedHint: string;
@@ -321,34 +336,21 @@ function SourceChip({
           : "border-dashed border-muted-foreground/40 bg-transparent text-muted-foreground hover:border-foreground/60 hover:text-foreground",
       )}
     >
-      {added ? <CheckMark /> : <PlusMark />}
+      <Icon className="size-3.5 shrink-0" />
       {label}
-      {added && (
+      {added ? (
         <span
           aria-hidden
           className="-mr-1 ml-0.5 opacity-70 group-hover/chip:opacity-100"
         >
           ×
         </span>
+      ) : (
+        <span aria-hidden className="-mr-1 ml-0.5">
+          <PlusMark />
+        </span>
       )}
     </button>
-  );
-}
-
-function CheckMark() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden
-      className="size-3.5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="m3.5 8.5 3 3 6-7" />
-    </svg>
   );
 }
 
