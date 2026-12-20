@@ -242,7 +242,7 @@ export function MySkills() {
               : "No skills here yet."}
         </Status>
       ) : (
-        <div className="grid grid-flow-row-dense gap-2 sm:grid-cols-2">
+        <div className="grid gap-2">
           {[...groups]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([root, skills]) => {
@@ -258,10 +258,7 @@ export function MySkills() {
               return (
                 <section
                   key={root}
-                  className={cn(
-                    "rounded-lg border border-border bg-card",
-                    open && "sm:col-span-2",
-                  )}
+                  className="rounded-lg border border-border bg-card"
                 >
                   <div className="flex items-center gap-2 p-2 pr-3">
                     <button
