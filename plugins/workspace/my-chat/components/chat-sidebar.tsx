@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
   experimental_ThreadActionsMenu as ThreadActionsMenu,
   useBbNavigate,
   useRpc,
+  useSdk,
   useSettings,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
@@ -28,11 +29,91 @@ function readCollapsed(): Set<string> {
   }
 }
 
+// Subagents an agent runs inside its own session (such as Claude Code's Agent
+// tool) are not bb threads, so the thread tree alone does not show them.
+interface Subagent {
+  itemId: string;
+  description: string;
+  status: string;
+}
+
+const LIVE = new Set(["pending", "running", "paused"]);
+/** Only threads touched lately can still have a subagent at work. */
+const RECENT_MS = 24 * 60 * 60 * 1000;
+const MAX_THREADS = 30;
+
+/**
+ * Running subagents per thread. Starting or finishing one adds an event to its
+ * thread, which changes the thread's `updatedAt`, so this reads again then.
+ */
+function useSubagents(
+  threads: readonly PluginSidebarThread[],
+): Map<string, Subagent[]> {
+  const sdk = useSdk();
+  const [found, setFound] = useState<Map<string, Subagent[]>>(new Map());
+  // Answers by thread and version, so a change reads only that thread again.
+  const cache = useRef(new Map<string, Subagent[]>());
+  const since = Date.now() - RECENT_MS;
+  const key = threads
+    .filter((thread) => !thread.isArchived && thread.updatedAt > since)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_THREADS)
+    .map((thread) => `${thread.id}@${thread.updatedAt}:${thread.status}`)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (key === "") {
+      setFound(new Map());
+      return;
+    }
+    const controller = new AbortController();
+    const parts = key.split(",");
+    void Promise.all(
+      parts.map(async (part): Promise<[string, Subagent[]]> => {
+        const threadId = part.split("@")[0]!;
+        const known = cache.current.get(part);
+        if (known) return [threadId, known];
+        try {
+          const { backgroundTasks } =
+            await sdk.threads.experimental_backgroundTasks.list({
+              threadId,
+              signal: controller.signal,
+            });
+          const agents = backgroundTasks
+            .filter(
+              (task) => task.taskType === "local_agent" && LIVE.has(task.taskStatus),
+            )
+            .map((task) => ({
+              itemId: task.itemId,
+              description: task.description,
+              status: task.taskStatus,
+            }));
+          cache.current.set(part, agents);
+          return [threadId, agents];
+        } catch {
+          // A thread that cannot be read shows no subagents.
+          return [threadId, []];
+        }
+      }),
+    ).then((pairs) => {
+      if (controller.signal.aborted) return;
+      const keep = new Set(parts);
+      for (const old of cache.current.keys()) {
+        if (!keep.has(old)) cache.current.delete(old);
+      }
+      setFound(new Map(pairs.filter(([, agents]) => agents.length > 0)));
+    });
+    return () => controller.abort();
+  }, [key, sdk]);
+  return found;
+}
+
 /** Replaces the thread list while Chat is open. */
 export function ChatSidebar({ subPath }: { subPath: string }) {
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
   const tree = useChatTree();
+  const subagents = useSubagents([...tree.byId.values()]);
   useSidebarFooter(useSettings().values?.sidebarFooter === true);
   const [modes, setModes] = useState<Record<string, Mode>>({});
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -81,6 +162,7 @@ export function ChatSidebar({ subPath }: { subPath: string }) {
             thread={thread}
             mode={modes[thread.id] ?? "chat"}
             tree={tree}
+            subagents={subagents}
             active={active}
             collapsed={collapsed}
             onToggle={toggle}
@@ -105,6 +187,7 @@ function busy(thread: PluginSidebarThread): boolean {
 function state(
   thread: PluginSidebarThread,
   tree: ChatTree,
+  subagents: ReadonlyMap<string, Subagent[]>,
   withChildren: boolean,
 ): "asking" | "working" | "failed" | null {
   const all = [thread];
@@ -115,6 +198,10 @@ function state(
   }
   if (all.some((t) => t.hasPendingInteraction)) return "asking";
   if (all.some(busy)) return "working";
+  // The thread's own subagents always count; its children's only when hidden.
+  if ((withChildren ? all : [thread]).some((t) => subagents.has(t.id))) {
+    return "working";
+  }
   return thread.status === "error" ? "failed" : null;
 }
 
@@ -129,6 +216,7 @@ function Node({
   thread,
   mode,
   tree,
+  subagents,
   active,
   collapsed,
   onToggle,
@@ -138,14 +226,17 @@ function Node({
   /** null marks a subsession. */
   mode: Mode | null;
   tree: ChatTree;
+  subagents: ReadonlyMap<string, Subagent[]>;
   active: string | null;
   collapsed: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onOpen: (id: string) => void;
 }) {
   const kids = tree.children.get(thread.id) ?? [];
+  const agents = subagents.get(thread.id) ?? [];
+  const count = kids.length + agents.length;
   const open = !collapsed.has(thread.id);
-  const now = state(thread, tree, !open);
+  const now = state(thread, tree, subagents, !open);
   const sub = mode === null;
   return (
     <li>
@@ -191,15 +282,15 @@ function Node({
               />
             )}
           </a>
-          {kids.length === 0 ? null : (
+          {count === 0 ? null : (
             <button
               type="button"
               aria-expanded={open}
-              aria-label={`${open ? "Hide" : "Show"} ${kids.length} subsessions of ${thread.displayTitle}`}
+              aria-label={`${open ? "Hide" : "Show"} ${count} subsessions and subagents of ${thread.displayTitle}`}
               onClick={() => onToggle(thread.id)}
               className="flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded px-1 text-xs tabular-nums text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
             >
-              {kids.length}
+              {count}
               <Icon
                 name="ChevronRight"
                 className={cn(
@@ -227,14 +318,38 @@ function Node({
           />
         </div>
       </ThreadActionsContextMenu>
-      {open && kids.length > 0 ? (
+      {open && count > 0 ? (
         <ul className="ml-4 space-y-0.5 border-l border-border pl-1.5 pt-0.5">
+          {agents.map((agent) => (
+            <li key={agent.itemId}>
+              <button
+                type="button"
+                onClick={() => onOpen(thread.id)}
+                title={`Subagent at work in this session: ${agent.description}`}
+                className={cn(rowClass, "text-[13px] text-muted-foreground")}
+              >
+                <Icon name="UserRound" className="size-3.5 shrink-0" />
+                <span className="truncate">{agent.description}</span>
+                <span
+                  role="status"
+                  aria-label={agent.status === "paused" ? "Paused" : "Working"}
+                  className={cn(
+                    "ml-auto size-1.5 shrink-0 rounded-full",
+                    agent.status === "paused"
+                      ? "bg-muted-foreground"
+                      : "animate-pulse bg-sidebar-foreground",
+                  )}
+                />
+              </button>
+            </li>
+          ))}
           {kids.map((kid) => (
             <Node
               key={kid.id}
               thread={kid}
               mode={null}
               tree={tree}
+              subagents={subagents}
               active={active}
               collapsed={collapsed}
               onToggle={onToggle}
