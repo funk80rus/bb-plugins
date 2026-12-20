@@ -203,6 +203,10 @@ export const rpcContract = defineRpcContract({
     }),
     output: providerUsageResponseSchema,
   },
+  update_check_threads: {
+    input: z.null(),
+    output: z.object({ threadIds: z.array(z.string()) }),
+  },
   run_auto_archive: {
     input: z.null(),
     output: z.object({
@@ -335,6 +339,63 @@ export default function plugin(bb: BbPluginApi) {
     }
   }
 
+  /**
+   * Threads made by the automations My BB runs after a bb update. A script
+   * automation spawns its thread itself, so the id is read from the run's
+   * output ("… в треде thr_…"); an agent automation records it on the run.
+   */
+  async function readUpdateCheckThreads(): Promise<string[]> {
+    try {
+      const { automationIds } = await bb.sdk.plugins.callRpc({
+        pluginId: "my-bb",
+        method: "after_update",
+        input: null,
+        outputSchema: z.object({ automationIds: z.array(z.string()) }),
+      });
+      if (automationIds.length === 0) return [];
+      const { automations } = await bb.sdk.plugins.callRpc({
+        pluginId: "automations",
+        method: "automations_overview",
+        input: null,
+        outputSchema: z.object({
+          automations: z.array(
+            z.object({
+              automation: z.object({ id: z.string(), projectId: z.string() }),
+            }),
+          ),
+        }),
+      });
+      const ids = new Set<string>();
+      for (const { automation } of automations) {
+        if (!automationIds.includes(automation.id)) continue;
+        const { runs } = await bb.sdk.plugins.callRpc({
+          pluginId: "automations",
+          method: "automations_runs",
+          input: { projectId: automation.projectId, automationId: automation.id },
+          outputSchema: z.object({
+            runs: z.array(
+              z.object({
+                threadId: z.string().nullable().optional(),
+                output: z.string().nullable().optional(),
+              }),
+            ),
+          }),
+        });
+        for (const run of runs) {
+          if (run.threadId) ids.add(run.threadId);
+          for (const match of run.output?.match(/\bthr_[a-z0-9]+\b/g) ?? []) {
+            ids.add(match);
+          }
+        }
+      }
+      return [...ids];
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      bb.log.warn(`Could not read update-check threads: ${message}`);
+      return [];
+    }
+  }
+
   bb.rpc.register(rpcContract, {
     get_state: () => readState(),
     update_state: (patch) =>
@@ -442,6 +503,9 @@ export default function plugin(bb: BbPluginApi) {
         return { ...state, projectIcons: nextIcons };
       }),
     get_provider_usage: ({ force }) => readProviderUsage(force),
+    update_check_threads: async () => ({
+      threadIds: await readUpdateCheckThreads(),
+    }),
     run_auto_archive: async () => {
       const cfg = await settings.get();
       const days =

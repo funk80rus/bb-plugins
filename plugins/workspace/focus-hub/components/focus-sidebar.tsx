@@ -20,6 +20,7 @@ import type {
 } from "../server";
 import {
   buildChildrenMap,
+  sortFocusThreads,
   threadActivityTime,
   withoutChatThreads,
 } from "@/lib/sidebar-helpers";
@@ -27,6 +28,7 @@ import { FocusTab } from "./focus-tab";
 import { HistoryTab } from "./history-tab";
 import { GroupNameDialog, NewProjectDialog } from "./new-project-dialog";
 import { ProjectsTab } from "./projects-tab";
+import { UpdateChecksDock } from "./update-checks-dock";
 
 const DEFAULT_STATE: SidebarState = {
   groups: [],
@@ -123,6 +125,42 @@ export function FocusSidebar({
   const childrenByParentId = useMemo(
     () => buildChildrenMap(threads),
     [threads],
+  );
+
+  // Threads the after-update automation made. Re-read when a thread appears;
+  // the run records its thread only after the script ends, so read once more.
+  const [updateCheckIds, setUpdateCheckIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const threadCount = snapshot.threads.length;
+  useEffect(() => {
+    const load = () =>
+      rpc
+        .call("update_check_threads")
+        .then(({ threadIds }) => setUpdateCheckIds(new Set(threadIds)))
+        .catch(() => undefined);
+    load();
+    const retry = window.setTimeout(load, 20_000);
+    return () => window.clearTimeout(retry);
+  }, [rpc, threadCount]);
+
+  const updateCheckThreads = useMemo(
+    () =>
+      sortFocusThreads(
+        threads.filter(
+          (t) =>
+            updateCheckIds.has(t.id) &&
+            !t.isArchived &&
+            !t.isHidden &&
+            !t.isPinned,
+        ),
+        "activity",
+      ),
+    [threads, updateCheckIds],
+  );
+  const dockedThreadIds = useMemo(
+    () => new Set(updateCheckThreads.map((t) => t.id)),
+    [updateCheckThreads],
   );
 
   const latestActivityByProject = useMemo(() => {
@@ -363,6 +401,7 @@ export function FocusSidebar({
           latestActivityByProject={latestActivityByProject}
           providerById={providerById}
           childrenByParentId={childrenByParentId}
+          dockedThreadIds={dockedThreadIds}
           activeThreadId={activeThreadId}
           sort={state.focusSort}
           nowMs={nowMs}
@@ -427,6 +466,18 @@ export function FocusSidebar({
           onNavigate={onNavigate}
         />
       )}
+
+      <UpdateChecksDock
+        threads={updateCheckThreads}
+        projects={snapshot.projects}
+        projectIcons={activeProjectIcons}
+        providerById={providerById}
+        childrenByParentId={childrenByParentId}
+        activeThreadId={activeThreadId}
+        nowMs={nowMs}
+        quickCompleteEnabled={quickCompleteEnabled}
+        onNavigate={onNavigate}
+      />
 
       {/* New project dialog */}
       <NewProjectDialog

@@ -55,6 +55,7 @@ export function FocusTab({
   latestActivityByProject,
   providerById,
   childrenByParentId,
+  dockedThreadIds,
   activeThreadId,
   sort,
   nowMs,
@@ -74,6 +75,8 @@ export function FocusTab({
   latestActivityByProject: ReadonlyMap<string, number>;
   providerById: ReadonlyMap<string, ProviderEntry>;
   childrenByParentId: ReadonlyMap<string, readonly PluginSidebarThread[]>;
+  /** Shown at the bottom of the sidebar instead (update checks). */
+  dockedThreadIds: ReadonlySet<string>;
   activeThreadId: string | null;
   sort: FocusSort;
   nowMs: number;
@@ -127,6 +130,7 @@ export function FocusTab({
     const pinned: PluginSidebarThread[] = [];
     const regular: PluginSidebarThread[] = [];
     for (const thread of roots) {
+      if (dockedThreadIds.has(thread.id)) continue;
       if (thread.isPinned) pinned.push(thread);
       else regular.push(thread);
     }
@@ -138,7 +142,7 @@ export function FocusTab({
         sort,
       ),
     };
-  }, [threads, sort, limited]);
+  }, [threads, sort, limited, dockedThreadIds]);
 
   const groupedForPicker = useMemo(() => {
     const { sections, hiddenProjects } = groupProjects({
