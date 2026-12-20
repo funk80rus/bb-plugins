@@ -205,7 +205,10 @@ function NewSession() {
   );
 }
 
-const SOURCE_LABEL: Record<Source, string> = { telegram: "Telegram" };
+const SOURCE_LABEL: Record<Source, string> = {
+  telegram: "Telegram",
+  calendar: "Google Calendar",
+};
 
 /** Sources added for research sessions, kept between sessions. */
 function useSources() {
