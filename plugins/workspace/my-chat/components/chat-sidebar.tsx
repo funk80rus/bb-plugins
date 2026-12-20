@@ -81,7 +81,8 @@ function useSubagents(
             });
           const agents = backgroundTasks
             .filter(
-              (task) => task.taskType === "local_agent" && LIVE.has(task.taskStatus),
+              (task) =>
+                task.taskType === "local_agent" && LIVE.has(task.taskStatus),
             )
             .map((task) => ({
               itemId: task.itemId,
@@ -119,6 +120,23 @@ export function ChatSidebar({ subPath }: { subPath: string }) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const active = sessionId(subPath);
   const sessions = tree.sessions.filter((t) => !t.isArchived);
+  // Pinned sessions stay on top in bb's pin order, set apart by a thin line.
+  const pinned = sessions
+    .filter((t) => t.isPinned)
+    .sort((a, b) =>
+      (a.pinSortKey === null) !== (b.pinSortKey === null)
+        ? a.pinSortKey === null
+          ? 1
+          : -1
+        : a.pinSortKey !== null &&
+            b.pinSortKey !== null &&
+            a.pinSortKey !== b.pinSortKey
+          ? a.pinSortKey < b.pinSortKey
+            ? -1
+            : 1
+          : (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0),
+    );
+  const rest = sessions.filter((t) => !t.isPinned);
   const ids = sessions
     .slice(0, 200)
     .map((t) => t.id)
@@ -145,31 +163,53 @@ export function ChatSidebar({ subPath }: { subPath: string }) {
   const open = (id: string) =>
     navigate.toPluginPanel("chats", { subPath: `t/${id}` });
   return (
-    <nav aria-label="Chat sessions" className="h-full overflow-y-auto px-2 pb-2.5">
+    <nav
+      aria-label="Chat sessions"
+      className="h-full overflow-y-auto px-2 pb-2.5"
+    >
       <button
         type="button"
-        onClick={() => navigate.toPluginPanel("chats", { subPath: NEW_SESSION })}
+        onClick={() =>
+          navigate.toPluginPanel("chats", { subPath: NEW_SESSION })
+        }
         aria-current={active === null ? "page" : undefined}
-        className={cn(rowClass, "font-semibold", active === null && "bg-sidebar-accent")}
+        className={cn(
+          rowClass,
+          "font-semibold",
+          active === null && "bg-sidebar-accent",
+        )}
       >
         <Icon name="Plus" className="size-4 shrink-0" />
         New session
       </button>
-      <ul className="mt-2 space-y-0.5">
-        {sessions.map((thread) => (
-          <Node
-            key={thread.id}
-            thread={thread}
-            mode={modes[thread.id] ?? "chat"}
-            tree={tree}
-            subagents={subagents}
-            active={active}
-            collapsed={collapsed}
-            onToggle={toggle}
-            onOpen={open}
-          />
-        ))}
-      </ul>
+      {[pinned, rest].map((list, index) =>
+        list.length === 0 ? null : (
+          <ul
+            key={index === 0 ? "pinned" : "rest"}
+            aria-label={index === 0 ? "Pinned sessions" : undefined}
+            className={cn(
+              "mt-2 space-y-0.5",
+              index === 1 &&
+                pinned.length > 0 &&
+                "mt-2 border-t border-sidebar-border pt-2",
+            )}
+          >
+            {list.map((thread) => (
+              <Node
+                key={thread.id}
+                thread={thread}
+                mode={modes[thread.id] ?? "chat"}
+                tree={tree}
+                subagents={subagents}
+                active={active}
+                collapsed={collapsed}
+                onToggle={toggle}
+                onOpen={open}
+              />
+            ))}
+          </ul>
+        ),
+      )}
       {sessions.length === 0 && !tree.loading ? (
         <p className="px-2 py-3 text-xs text-muted-foreground">
           No sessions yet.
@@ -207,7 +247,10 @@ function state(
 
 const DOT = {
   asking: { label: "Needs your answer", className: "bg-amber-500" },
-  working: { label: "Working", className: "animate-pulse bg-sidebar-foreground" },
+  working: {
+    label: "Working",
+    className: "animate-pulse bg-sidebar-foreground",
+  },
   failed: { label: "Failed", className: "bg-red-500" },
 };
 
@@ -255,10 +298,17 @@ function Node({
               event.stopPropagation();
               onOpen(thread.id);
             }}
-            className={cn(rowClass, "flex-1 hover:bg-transparent", sub && "text-[13px]")}
+            className={cn(
+              rowClass,
+              "flex-1 hover:bg-transparent",
+              sub && "text-[13px]",
+            )}
           >
             {sub ? (
-              <Icon name="Bot" className="size-3.5 shrink-0 text-muted-foreground" />
+              <Icon
+                name="Bot"
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
             ) : mode === "research" ? (
               <ResearchIcon className="size-4 shrink-0 text-muted-foreground" />
             ) : (
@@ -278,7 +328,10 @@ function Node({
                 role="status"
                 aria-label={DOT[now].label}
                 title={DOT[now].label}
-                className={cn("ml-auto size-1.5 shrink-0 rounded-full", DOT[now].className)}
+                className={cn(
+                  "ml-auto size-1.5 shrink-0 rounded-full",
+                  DOT[now].className,
+                )}
               />
             )}
           </a>
