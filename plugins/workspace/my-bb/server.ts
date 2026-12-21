@@ -421,6 +421,13 @@ export default function plugin(bb: BbPluginApi) {
       label: "Codex limit reset button in the Provider usage card",
       default: false,
     },
+    contextDetailsOpen: {
+      type: "boolean",
+      label: "Context window popover opens with details",
+      description:
+        "Unfold the breakdown (Show details) each time the context ring's popover opens.",
+      default: false,
+    },
   });
   const codexResets = createCodexResets();
   const roles = createRoles(bb);

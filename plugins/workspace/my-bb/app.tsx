@@ -1,6 +1,7 @@
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { BbLogo } from "@/components/bb-logo";
 import { CodexResetInUsageCard } from "@/components/codex-reset";
+import { ContextDetailsOpen } from "@/components/context-details";
 import { ActiveStyles } from "@/components/interface-changes";
 import {
   FOOTER_LABEL,
@@ -35,6 +36,10 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({
     id: "codex-reset",
     component: CodexResetInUsageCard,
+  });
+  app.slots.experimental_appOverlay({
+    id: "context-details",
+    component: ContextDetailsOpen,
   });
   app.slots.navPanel({
     id: "setup",
