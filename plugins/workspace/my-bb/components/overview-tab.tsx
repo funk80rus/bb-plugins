@@ -36,6 +36,8 @@ import {
 } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { isMine, isOwnSkill } from "@/lib/setup";
+import { GATEWAY, listSchema } from "@/components/mcp-connections";
+import { AUTOMATIONS, overviewSchema } from "@/components/automations";
 
 interface PluginSummary {
   id: string;
@@ -48,11 +50,20 @@ interface PluginSummary {
   isMine: boolean;
 }
 
+interface ShortcutStat {
+  value: string;
+  hint: string;
+  alert?: boolean;
+}
+
 interface ResolvedShortcut {
   key: string;
   shortcut: OverviewShortcut;
   label: string;
   icon: string;
+  /** Shown under the label: a count from that page, or where it leads. */
+  stat: ShortcutStat | null;
+  subtitle: string;
   pluginIcon?: {
     icon: string | null;
     shapeUrl: string | null;
@@ -285,17 +296,35 @@ export function OverviewTab({
 
   const { data, error, reload: reloadSummary } = useLoad(
     useCallback(async () => {
-      const [plugins, skills, interfaceChanges] = await Promise.all([
-        sdk.plugins.list(),
-        loadAllSkills(sdk),
-        rpc.call("interface_changes"),
-      ]);
+      const soft = <T,>(work: Promise<T>) => work.catch(() => null);
+      const [plugins, skills, interfaceChanges, roles, windows, mcp, automations] =
+        await Promise.all([
+          sdk.plugins.list(),
+          soft(loadAllSkills(sdk)),
+          soft(rpc.call("interface_changes")),
+          soft(rpc.call("roles")),
+          soft(rpc.call("context_windows")),
+          soft(
+            sdk.plugins.callRpc({
+              pluginId: GATEWAY,
+              method: "connections.list",
+              input: null,
+              outputSchema: listSchema,
+            }),
+          ),
+          soft(
+            sdk.plugins.callRpc({
+              pluginId: AUTOMATIONS,
+              method: "automations_overview",
+              input: null,
+              outputSchema: overviewSchema,
+            }),
+          ),
+        ]);
       const mine = plugins.plugins.filter(isMine);
       const updates = plugins.plugins.filter(
         (plugin) => plugin.updateState.outcome === "update-available",
       ).length;
-      const activeChanges = interfaceChanges.filter((c) => c.on).length;
-      const offChanges = interfaceChanges.length - activeChanges;
       const pluginList: PluginSummary[] = plugins.plugins
         .filter((p) => p.enabled)
         .map((p) => ({
@@ -313,36 +342,72 @@ export function OverviewTab({
           return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
         });
 
+      const stats: Record<string, ShortcutStat> = {
+        "plugins/installed": {
+          value: String(plugins.plugins.length),
+          hint:
+            updates > 0
+              ? `${updates} with updates`
+              : `${mine.length} of them yours`,
+          alert: updates > 0,
+        },
+        "plugins/mine": {
+          value: String(mine.length),
+          hint: `${plugins.plugins.length} installed in total`,
+        },
+      };
+      if (skills) {
+        stats["skills/mine"] = {
+          value: String(skills.filter(isOwnSkill).length),
+          hint: "Not counting skills from plugins",
+        };
+      }
+      if (interfaceChanges) {
+        const on = interfaceChanges.filter((c) => c.on).length;
+        const off = interfaceChanges.length - on;
+        const hint = off > 0 ? `${off} switched off` : "All switches on";
+        stats["interface/general"] = { value: String(on), hint };
+        stats["interface/plugins"] = { value: String(on), hint };
+      }
+      if (roles) {
+        stats.agents = roles.available
+          ? {
+              value: String(roles.roles.length),
+              hint: `roles · ${roles.teams.length} teams`,
+            }
+          : { value: "—", hint: "Agent Roles is off" };
+      }
+      if (windows) {
+        const supported = windows.filter((p) => p.supported);
+        const custom = supported.reduce(
+          (sum, p) =>
+            sum + (p.all !== null ? 1 : 0) + p.models.filter((m) => m.value !== null).length,
+          0,
+        );
+        stats.providers = {
+          value: String(windows.length),
+          hint: custom > 0 ? `${custom} context windows set` : "All at defaults",
+        };
+      }
+      if (mcp) {
+        const on = mcp.connections.filter((c) => c.enabled).length;
+        stats.mcp = {
+          value: String(mcp.connections.length),
+          hint: on > 0 ? `${on} switched on` : "All switched off",
+        };
+      }
+      if (automations) {
+        const active = automations.automations.filter(
+          (a) => a.automation.enabled !== false,
+        ).length;
+        stats.automations = {
+          value: String(automations.automations.length),
+          hint: `${active} active`,
+        };
+      }
+
       return {
-        cards: [
-          {
-            path: "plugins/installed",
-            icon: "Plug02",
-            label: "Plugins you added",
-            value: String(mine.length),
-            hint:
-              updates > 0
-                ? `${updates} with updates`
-                : `${plugins.plugins.length} installed in total`,
-          },
-          {
-            path: "skills/mine",
-            icon: "Zap",
-            label: "Your skills",
-            value: String(skills.filter(isOwnSkill).length),
-            hint: "Not counting skills from plugins",
-          },
-          {
-            path: "interface/general",
-            icon: "Palette",
-            label: "Interface changes",
-            value: String(activeChanges),
-            hint:
-              offChanges > 0
-                ? `${offChanges} switched off`
-                : "All switches on",
-          },
-        ],
+        stats,
         plugins: pluginList,
       };
     }, [sdk, rpc]),
@@ -365,6 +430,8 @@ export function OverviewTab({
           shortcut: sc,
           label: meta.label,
           icon: meta.icon,
+          stat: data?.stats[sc.path] ?? null,
+          subtitle: meta.subtitle,
         });
       } else if (sc.kind === "settings") {
         const meta = BB_SETTINGS_SHORTCUT_TARGETS.find(
@@ -376,6 +443,8 @@ export function OverviewTab({
           shortcut: sc,
           label: meta.label,
           icon: meta.icon,
+          stat: null,
+          subtitle: meta.subtitle,
         });
       } else {
         const plugin = pluginById.get(sc.pluginId);
@@ -384,6 +453,8 @@ export function OverviewTab({
           shortcut: sc,
           label: plugin?.name ?? sc.pluginId,
           icon: plugin?.icon ?? "Plug02",
+          stat: null,
+          subtitle: plugin ? "Plugin settings" : "Plugin is off or removed",
           pluginIcon: plugin
             ? {
                 icon: plugin.icon,
@@ -395,7 +466,7 @@ export function OverviewTab({
       }
     }
     return out;
-  }, [shortcuts, pluginById]);
+  }, [shortcuts, pluginById, data?.stats]);
 
   const activeShortcutKeys = useMemo(
     () => new Set(shortcuts.map(shortcutKey)),
@@ -494,42 +565,6 @@ export function OverviewTab({
         loading={tracesLoad.data === null && tracesLoad.error === null}
       />
 
-      {/* Summary cards with icons */}
-      {data === null ? (
-        <Status error={error} onRetry={() => void reloadSummary()}>
-          Loading summary…
-        </Status>
-      ) : (
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {data.cards.map((card) => (
-            <button
-              key={card.path}
-              type="button"
-              onClick={() => open(card.path)}
-              className="group min-w-0 cursor-pointer rounded-lg border border-border bg-card p-2.5 text-left transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 text-[11px] leading-tight text-muted-foreground sm:text-sm">
-                  {card.label}
-                </span>
-                <span
-                  aria-hidden
-                  className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors group-hover:text-foreground sm:size-7"
-                >
-                  <Icon name={card.icon} className="size-3 sm:size-3.5" />
-                </span>
-              </div>
-              <div className="mt-1 text-xl font-medium tabular-nums sm:mt-1.5 sm:text-2xl">
-                {card.value}
-              </div>
-              <div className="mt-1 truncate text-[11px] text-muted-foreground sm:text-xs">
-                {card.hint}
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Minimalist Quick Access shortcuts */}
       <Section
         title="Quick access"
@@ -570,16 +605,20 @@ export function OverviewTab({
         ) : (
           <div
             className={cn(
-              "grid gap-2 lg:grid-cols-3",
-              editingShortcuts ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2",
+              "grid gap-2 sm:gap-3",
+              editingShortcuts
+                ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+                : "grid-cols-2 sm:grid-cols-3",
             )}
           >
             {resolvedShortcuts.map((item, idx) => (
               <div
                 key={item.key}
                 className={cn(
-                  "group relative flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 transition-colors sm:gap-2.5 sm:px-3",
-                  !editingShortcuts && "hover:bg-state-hover",
+                  "group relative flex min-w-0 rounded-lg border border-border bg-card transition-colors",
+                  editingShortcuts
+                    ? "items-center gap-2 px-2.5 py-2 sm:gap-2.5 sm:px-3"
+                    : "hover:bg-state-hover",
                 )}
               >
                 {editingShortcuts ? (
@@ -643,29 +682,43 @@ export function OverviewTab({
                   <button
                     type="button"
                     onClick={() => openShortcut(item.shortcut)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2.5"
+                    className="flex min-w-0 flex-1 cursor-pointer flex-col p-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-3.5"
                   >
-                    {item.pluginIcon ? (
-                      <PluginIcon
-                        icon={item.pluginIcon.icon}
-                        shapeUrl={item.pluginIcon.shapeUrl}
-                        imageUrl={item.pluginIcon.imageUrl}
-                      />
-                    ) : (
-                      <span
-                        aria-hidden
-                        className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors group-hover:text-foreground sm:size-7"
-                      >
-                        <Icon name={item.icon} className="size-3.5 sm:size-4" />
+                    <span className="flex w-full items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-[11px] leading-tight text-muted-foreground sm:text-sm">
+                        {item.label}
                       </span>
-                    )}
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                      {item.label}
+                      {item.pluginIcon ? (
+                        <PluginIcon
+                          icon={item.pluginIcon.icon}
+                          shapeUrl={item.pluginIcon.shapeUrl}
+                          imageUrl={item.pluginIcon.imageUrl}
+                        />
+                      ) : (
+                        <span
+                          aria-hidden
+                          className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors group-hover:text-foreground sm:size-7"
+                        >
+                          <Icon name={item.icon} className="size-3 sm:size-3.5" />
+                        </span>
+                      )}
                     </span>
-                    <Icon
-                      name="ChevronRight"
-                      className="size-3.5 shrink-0 text-muted-foreground opacity-50 transition-all group-hover:translate-x-0.5 group-hover:opacity-100"
-                    />
+                    <span className="mt-1 text-xl font-medium tabular-nums sm:mt-1.5 sm:text-2xl">
+                      {item.stat?.value ?? (
+                        <Icon
+                          name="ArrowUpRight"
+                          className="size-5 text-muted-foreground transition-colors group-hover:text-foreground"
+                        />
+                      )}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1 w-full truncate text-[11px] sm:text-xs",
+                        item.stat?.alert ? "text-foreground" : "text-muted-foreground",
+                      )}
+                    >
+                      {item.stat?.hint ?? item.subtitle}
+                    </span>
                   </button>
                 )}
               </div>

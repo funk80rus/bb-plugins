@@ -76,10 +76,11 @@ export function MyBbPage({ subPath }: { subPath: string }) {
             active === "plugins/mine" ||
             active === "mcp" ||
             active === "automations" ||
-            active === "providers" ||
             active.startsWith("interface/")
             ? "max-w-3xl"
-            : "max-w-6xl",
+            : active === "providers"
+              ? "max-w-2xl"
+              : "max-w-6xl",
         )}
       >
         {content()}

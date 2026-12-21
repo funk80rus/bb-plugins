@@ -26,11 +26,11 @@ import { Icon } from "@/components/ui/icon";
 
 // bb's own Automations plugin keeps and runs them; this page shows them and
 // changes their model and interval.
-const AUTOMATIONS = "automations";
+export const AUTOMATIONS = "automations";
 const PANEL = "/plugins/automations/automations";
 
 // Damaged records carry a name but no schedule or run fields.
-const overviewSchema = z.object({
+export const overviewSchema = z.object({
   automations: z.array(
     z.object({
       automation: z.object({

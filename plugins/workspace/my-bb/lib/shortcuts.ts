@@ -54,6 +54,12 @@ export const MY_BB_SHORTCUT_TARGETS: readonly {
     icon: "Bot",
   },
   {
+    path: "providers",
+    label: "Providers",
+    subtitle: "My BB · Agents · Context windows",
+    icon: "SlidersHorizontal",
+  },
+  {
     path: "mcp",
     label: "MCP",
     subtitle: "My BB · Connections",
@@ -87,9 +93,9 @@ export const BB_SETTINGS_SHORTCUT_TARGETS: readonly {
 }[] = [
   {
     section: "providers",
-    label: "Providers",
+    label: "Providers (Settings)",
     subtitle: "Settings · Agents & models",
-    icon: "Bot",
+    icon: "Settings",
   },
   {
     section: "appearance",

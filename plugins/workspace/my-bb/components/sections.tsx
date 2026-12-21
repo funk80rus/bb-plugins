@@ -23,30 +23,52 @@ interface Item {
   label: string;
 }
 
+/** One icon per page, shared by the sidebar and Quick access. */
+export const SECTION_ICONS: Record<SectionPath, string> = {
+  overview: "AppWindow",
+  "plugins/mine": "Plug02",
+  "plugins/installed": "Plug02",
+  "plugins/browse": "Search",
+  "skills/mine": "Zap",
+  "skills/browse": "Search",
+  agents: "Bot",
+  providers: "SlidersHorizontal",
+  mcp: "Cloud",
+  automations: "Repeat",
+  "interface/general": "Palette",
+  "interface/plugins": "Layers",
+};
+
 /** A section is either one page or a heading over its pages. */
 const GROUPS: { title: string; icon: string; items: Item[] | SectionPath }[] = [
-  { title: "Overview", icon: "AppWindow", items: "overview" },
+  { title: "Overview", icon: SECTION_ICONS.overview, items: "overview" },
   {
     title: "Plugins",
     icon: "Plug02",
     items: [
-      { path: "plugins/browse", label: "Browse plugins" },
-      { path: "plugins/installed", label: "Installed plugins" },
       { path: "plugins/mine", label: "My plugins" },
+      { path: "plugins/installed", label: "Installed plugins" },
+      { path: "plugins/browse", label: "Browse plugins" },
     ],
   },
   {
     title: "Skills",
     icon: "Zap",
     items: [
-      { path: "skills/browse", label: "Browse skills" },
       { path: "skills/mine", label: "My skills" },
+      { path: "skills/browse", label: "Browse skills" },
     ],
   },
-  { title: "Agents", icon: "Bot", items: "agents" },
-  { title: "MCP", icon: "Cloud", items: "mcp" },
-  { title: "Automations", icon: "Repeat", items: "automations" },
-  { title: "Providers", icon: "SlidersHorizontal", items: "providers" },
+  {
+    title: "Agents",
+    icon: SECTION_ICONS.agents,
+    items: [
+      { path: "agents", label: "Roles & teams" },
+      { path: "providers", label: "Providers" },
+    ],
+  },
+  { title: "MCP", icon: SECTION_ICONS.mcp, items: "mcp" },
+  { title: "Automations", icon: SECTION_ICONS.automations, items: "automations" },
   {
     title: "Interface",
     icon: "Palette",

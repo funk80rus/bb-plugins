@@ -15,7 +15,7 @@ import type { McpServer } from "../lib/mcp-updates";
 import type { rpcContract } from "../server";
 
 // bb's own "MCP connections" plugin keeps the list; this page only shows it.
-const GATEWAY = "bb--mcp-gateway";
+export const GATEWAY = "bb--mcp-gateway";
 
 const connectionSchema = z.object({
   id: z.string(),
@@ -25,7 +25,7 @@ const connectionSchema = z.object({
   homeProjectId: z.string().nullable(),
   projects: z.array(z.object({ projectId: z.string(), enabled: z.boolean() })),
 });
-const listSchema = z.object({
+export const listSchema = z.object({
   connections: z.array(connectionSchema),
   projects: z.array(z.object({ id: z.string(), name: z.string() })),
 });

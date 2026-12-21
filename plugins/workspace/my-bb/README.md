@@ -33,7 +33,7 @@ Sidebar page with your whole bb setup.
   permission mode (bb's own pickers) and its "every N minutes or hours" interval (`lib/interval.ts`
   turns it into cron). A script automation gets its model through the
   `BB_AUTOMATION_*` variables described in the my-bb skill.
-- `lib/context-windows.ts`, `components/providers.tsx`: the Providers page, a
+- `lib/context-windows.ts`, `components/providers.tsx`: the Providers page (under Agents), a
   context window slider per provider ("All models") and per model. Rules are
   stored in plugin storage and reach the provider CLI through
   `bb.providers.experimental_contributeEnv`, picked by the thread's model:

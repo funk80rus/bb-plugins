@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { type ComponentProps, useCallback, useEffect, useRef, useState } from "react";
+import {
+  experimental_ProviderIcon as ProviderIcon,
+  experimental_useProviders,
+  useBbNavigate,
+  useRealtime,
+  useRpc,
+} from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "../server";
 import type { ModelWindow, ProviderWindow } from "../lib/context-windows";
@@ -88,36 +94,19 @@ function SliderRow({
     timer.current = setTimeout(() => save(steps[next]!), 450);
   };
   const pending = steps[index] !== shown;
+  const min = steps[0];
+  const max = steps[steps.length - 1];
+  const range =
+    min !== undefined && max !== undefined
+      ? `${tokens(min)} – ${tokens(max)}${defaultValue !== null ? ` · default ${tokens(defaultValue)}` : ""}`
+      : "";
   return (
-    <li className="px-4 py-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate text-sm">{label}</div>
-          {sub ? (
-            <div className="truncate text-xs text-muted-foreground">{sub}</div>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span
-            className={cn(
-              "text-sm tabular-nums",
-              explicit !== null || pending ? "font-medium" : "text-muted-foreground",
-            )}
-          >
-            {tokens(value)}
-          </span>
-          {explicit !== null ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              disabled={saving}
-              onClick={() => save(null)}
-            >
-              Reset
-            </Button>
-          ) : null}
-        </div>
+    <li className="flex items-center gap-3 px-3 py-2" title={explicit === null ? hint : undefined}>
+      <div className="w-24 min-w-0 shrink-0 sm:w-44">
+        <div className="truncate text-sm">{label}</div>
+        {sub ? (
+          <div className="truncate text-[11px] text-muted-foreground">{sub}</div>
+        ) : null}
       </div>
       <input
         type="range"
@@ -126,48 +115,61 @@ function SliderRow({
         step={1}
         value={index}
         disabled={saving || steps.length < 2}
+        title={range}
         aria-label={`${label} context window`}
         aria-valuetext={tokens(value)}
         onChange={(event) => move(Number(event.target.value))}
-        className="mt-2 w-full cursor-pointer accent-primary disabled:cursor-default"
+        className="min-w-0 flex-1 cursor-pointer accent-primary disabled:cursor-default"
       />
-      <div className="relative mt-0.5 h-4 text-[10px] text-muted-foreground">
-        {steps.map((step, i) => {
-          const left = steps.length > 1 ? (i / (steps.length - 1)) * 100 : 0;
-          const isDefault = step === defaultValue;
-          // Label the ends and the default; the rest only as ticks.
-          if (!isDefault && i !== 0 && i !== steps.length - 1) return null;
-          return (
-            <span
-              key={step}
-              className={cn(
-                "absolute whitespace-nowrap",
-                isDefault && "font-medium text-foreground",
-              )}
-              style={{
-                left: `${left}%`,
-                transform:
-                  i === 0 ? "none" : i === steps.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
-              }}
-            >
-              {tokens(step)}
-              {isDefault ? " · default" : ""}
-            </span>
-          );
-        })}
-      </div>
-      {explicit === null ? (
-        <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
-      ) : null}
+      <span
+        className={cn(
+          "w-12 shrink-0 text-right text-sm tabular-nums",
+          explicit !== null || pending ? "font-medium" : "text-muted-foreground",
+        )}
+      >
+        {tokens(value)}
+      </span>
+      <span className="flex w-7 shrink-0 justify-end">
+        {explicit !== null ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 text-muted-foreground"
+            disabled={saving}
+            aria-label={`Reset ${label} to default`}
+            onClick={() => save(null)}
+          >
+            <Icon name="RotateCcw" className="size-3.5" />
+          </Button>
+        ) : null}
+      </span>
     </li>
+  );
+}
+
+type ProviderInfoLike = ComponentProps<typeof ProviderIcon>["provider"];
+
+function ProviderName({ id, name, info }: { id: string; name: string; info?: ProviderInfoLike }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <ProviderIcon
+        providerKind="agent"
+        provider={info ?? { id }}
+        className="size-4 shrink-0"
+        aria-hidden
+      />
+      <span className="truncate text-sm font-medium">{name}</span>
+    </span>
   );
 }
 
 function ProviderCard({
   provider,
+  info,
   save,
 }: {
   provider: ProviderWindow;
+  info?: ProviderInfoLike;
   save: (model: string | null, value: number | null) => Promise<void>;
 }) {
   const rpc = useRpc<typeof rpcContract>();
@@ -193,14 +195,6 @@ function ProviderCard({
     };
   }, [query, provider.id, provider.searchable, rpc]);
 
-  if (!provider.supported) {
-    return (
-      <section className="rounded-lg border border-border bg-card px-4 py-3">
-        <h2 className="text-sm font-medium">{provider.name}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{provider.note}</p>
-      </section>
-    );
-  }
 
   const models = [
     ...provider.models,
@@ -215,9 +209,10 @@ function ProviderCard({
   const allSteps = stepsFor(provider.min, allMax, [usual]);
   return (
     <section className="space-y-2">
-      <div>
-        <h2 className="text-sm font-medium">{provider.name}</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">{provider.note}</p>
+      <div title={provider.note}>
+        <h2>
+          <ProviderName id={provider.id} name={provider.name} info={info} />
+        </h2>
         {provider.error ? (
           <p className="mt-0.5 text-xs text-destructive">
             Could not load its models: {provider.error}
@@ -227,7 +222,6 @@ function ProviderCard({
       <List>
         <SliderRow
           label="All models"
-          sub="For every model without its own value"
           steps={allSteps}
           shown={provider.all ?? usual ?? allMax}
           defaultValue={usual}
@@ -240,13 +234,13 @@ function ProviderCard({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm text-muted-foreground hover:bg-accent"
+            className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent"
           >
             <span>
               Per model ({models.length})
               {customized > 0 ? ` · ${customized} set` : ""}
             </span>
-            <Icon name={open ? "ChevronUp" : "ChevronDown"} className="size-4" />
+            <Icon name={open ? "ChevronUp" : "ChevronDown"} className="size-3.5" />
           </button>
         </li>
         {models
@@ -320,15 +314,36 @@ function ProviderCard({
 
 export function Providers() {
   const rpc = useRpc<typeof rpcContract>();
+  const navigate = useBbNavigate();
+  const { providers: infos } = experimental_useProviders();
   const { data, error, reload } = useLoad(
     useCallback(() => rpc.call("context_windows"), [rpc]),
   );
   useRealtime("changed", () => void reload());
+  const infoFor = (id: string) => infos.find((p) => p.id === id);
+  const header = (
+    <div className="flex items-center justify-between gap-3">
+      <h1 className="truncate text-sm text-muted-foreground">Context windows</h1>
+      <Button
+        variant="outline"
+        size="sm"
+        className="shrink-0"
+        onClick={() => navigate.experimental_toSettings({ section: "providers" })}
+      >
+        <Icon name="Settings" className="size-3.5" />
+        Provider settings in bb
+        <Icon name="ArrowUpRight" className="size-3.5 text-muted-foreground" />
+      </Button>
+    </div>
+  );
   if (data === null) {
     return (
-      <Status error={error} onRetry={() => void reload()}>
-        Loading providers…
-      </Status>
+      <div className="space-y-5">
+        {header}
+        <Status error={error} onRetry={() => void reload()}>
+          Loading providers…
+        </Status>
+      </div>
     );
   }
   const save = (providerId: string) => async (model: string | null, value: number | null) => {
@@ -345,24 +360,25 @@ export function Providers() {
   const other = data.filter((p) => !p.supported);
   return (
     <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">
-        The context window each provider uses in bb threads. Every model starts
-        at the provider's own default; move a slider to change it, Reset to
-        return to the default.
-      </p>
+      {header}
       {supported.map((provider) => (
-        <ProviderCard key={provider.id} provider={provider} save={save(provider.id)} />
+        <ProviderCard
+          key={provider.id}
+          provider={provider}
+          info={infoFor(provider.id)}
+          save={save(provider.id)}
+        />
       ))}
       {other.length > 0 ? (
         <section className="space-y-2">
-          <h2 className="text-sm font-medium">Without a context window setting</h2>
-          <List>
+          <h2 className="text-xs text-muted-foreground">No context window setting</h2>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
             {other.map((provider) => (
-              <li key={provider.id} className="px-4 py-2 text-sm">
-                {provider.name}
-              </li>
+              <span key={provider.id} title={provider.note}>
+                <ProviderName id={provider.id} name={provider.name} info={infoFor(provider.id)} />
+              </span>
             ))}
-          </List>
+          </div>
         </section>
       ) : null}
     </div>

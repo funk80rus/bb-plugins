@@ -80,13 +80,31 @@ const shortcutSchema = z.discriminatedUnion("kind", [
 export type OverviewShortcut = z.infer<typeof shortcutSchema>;
 
 const DEFAULT_SHORTCUTS: OverviewShortcut[] = [
-  { kind: "settings", section: "providers" },
-  { kind: "settings", section: "appearance" },
-  { kind: "settings", section: "keyboard" },
+  { kind: "my-bb", path: "plugins/installed" },
+  { kind: "my-bb", path: "skills/mine" },
   { kind: "my-bb", path: "agents" },
+  { kind: "my-bb", path: "providers" },
   { kind: "my-bb", path: "mcp" },
   { kind: "my-bb", path: "automations" },
 ];
+
+/**
+ * Quick access replaced the summary cards (plugins, skills) and Providers
+ * moved into My BB. Saved lists from before get both, once.
+ */
+function migrateShortcuts(list: OverviewShortcut[]): OverviewShortcut[] {
+  const out = list.map((item): OverviewShortcut =>
+    item.kind === "settings" && item.section === "providers"
+      ? { kind: "my-bb", path: "providers" }
+      : item,
+  );
+  const has = (path: string) =>
+    out.some((item) => item.kind === "my-bb" && item.path === path);
+  const head: OverviewShortcut[] = [];
+  if (!has("plugins/installed")) head.push({ kind: "my-bb", path: "plugins/installed" });
+  if (!has("skills/mine")) head.push({ kind: "my-bb", path: "skills/mine" });
+  return [...head, ...out];
+}
 
 const titleSchema = z.string().trim().min(1).max(200);
 const detailsSchema = z.string().trim().max(2000);
@@ -421,7 +439,12 @@ export default function plugin(bb: BbPluginApi) {
     const raw = await bb.storage.kv.get<unknown>("overviewShortcuts");
     if (raw === undefined || raw === null) return DEFAULT_SHORTCUTS;
     const parsed = z.array(shortcutSchema).safeParse(raw);
-    return parsed.success ? parsed.data : DEFAULT_SHORTCUTS;
+    if (!parsed.success) return DEFAULT_SHORTCUTS;
+    if (await bb.storage.kv.get<boolean>("overviewShortcutsV2")) return parsed.data;
+    const migrated = migrateShortcuts(parsed.data);
+    await bb.storage.kv.set("overviewShortcuts", migrated);
+    await bb.storage.kv.set("overviewShortcutsV2", true);
+    return migrated;
   };
 
   // Each value is one JSON row, so writes run one at a time.
