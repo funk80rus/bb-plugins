@@ -31,6 +31,7 @@ import { cn, formatHomePathForDisplay } from "@/lib/utils";
 
 const SOURCES = [
   { value: "mine", label: "Yours" },
+  { value: "github", label: "From GitHub" },
   { value: "plugins", label: "From plugins" },
   { value: "favorites", label: "Favorites" },
   { value: "trash", label: "Trash" },
@@ -67,6 +68,22 @@ const sourceOf = (skill: Row) =>
 /** A folder, a plugin, or bb itself. */
 const groupIcon = (root: string) =>
   root === "bb" ? "Box" : /[\\/]/.test(root) ? "Folder" : "Puzzle";
+
+/** "3 hours ago" for the last GitHub check. */
+function ago(time: number): string {
+  const minutes = Math.round((Date.now() - time) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} d ago`;
+}
+
+/** A GitHub link to one skill folder, which the install dialog opens directly. */
+const skillLink = (repo: string, ref: string, path: string) =>
+  path === ""
+    ? `https://github.com/${repo}`
+    : `https://github.com/${repo}/tree/${ref}/${path}`;
 
 /** View choices that should survive closing the page. */
 const VIEW_KEY = "my-bb.skills.view.v2";
@@ -106,18 +123,21 @@ export function MySkills() {
     });
   const [opened, setOpened] = useState<Row | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const { busy, run } = useAction();
   const { data, error, reload } = useLoad(
     useCallback(async () => {
-      const [on, off, facts, favorites] = await Promise.all([
+      const [on, off, facts, favorites, repos] = await Promise.all([
         loadAllSkills(sdk),
         rpc.call("disabled_skills"),
         rpc.call("skill_facts"),
         rpc.call("favorite_skills"),
+        rpc.call("github_repos").catch(() => []),
       ]);
       return {
         on,
         off,
+        repos,
         favorites: new Set(favorites),
         facts: new Map(facts.map((item) => [item.filePath, item])),
       };
@@ -139,19 +159,30 @@ export function MySkills() {
     skills
       .filter((skill) => "id" in skill)
       .reduce((sum, skill) => sum + cost(skill), 0);
+  const repoOf = (skill: Row) => data.facts.get(skill.filePath)?.github?.repo ?? null;
   const isShown = (skill: Row) => {
     if (source === "favorites") return data.favorites.has(favoriteKey(skill));
+    if (source === "github") return repoOf(skill) !== null;
     const own = !("id" in skill) || isOwnSkill(skill);
-    return source === (own ? "mine" : "plugins");
+    return source === (own ? (repoOf(skill) === null ? "mine" : "github") : "plugins");
   };
   const matches = (skill: Row) =>
     `${skill.name} ${skill.description ?? ""}`.toLowerCase().includes(needle);
   const groups = new Map<string, Row[]>();
   for (const skill of [...data.off, ...data.on]) {
     if (!isShown(skill) || !matches(skill)) continue;
-    const root = sourceOf(skill);
+    const root = source === "github" ? repoOf(skill)! : sourceOf(skill);
     groups.set(root, [...(groups.get(root) ?? []), skill]);
   }
+  // A repository whose skills are all in the trash still offers its others.
+  if (source === "github" && needle === "") {
+    for (const repo of data.repos) {
+      if (!groups.has(repo.repo)) groups.set(repo.repo, []);
+    }
+  }
+  const repoInfo = (root: string) =>
+    source === "github" ? data.repos.find((repo) => repo.repo === root) : undefined;
+  const lastCheck = Math.max(0, ...data.repos.map((repo) => repo.checkedAt ?? 0));
   const byName = (a: Row, b: Row) => a.name.localeCompare(b.name);
   const compare = (a: Row, b: Row) =>
     view.order === "cost" ? cost(b) - cost(a) || byName(a, b) : byName(a, b);
@@ -218,7 +249,11 @@ export function MySkills() {
                     })
                   }
                 >
-                  {busy === "check" ? "Checking…" : "Check for updates"}
+                  {busy === "check"
+                    ? "Checking…"
+                    : source === "github" && lastCheck > 0
+                      ? `Check for updates · ${ago(lastCheck)}`
+                      : "Check for updates"}
                 </Button>
               ) : null}
               <Filter
@@ -239,7 +274,9 @@ export function MySkills() {
             ? "No matching skills."
             : source === "favorites"
               ? "Star a skill to see it here."
-              : "No skills here yet."}
+              : source === "github"
+                ? "Skills you install from GitHub show up here, one folder per repository."
+                : "No skills here yet."}
         </Status>
       ) : (
         <div className="grid gap-2">
@@ -267,7 +304,7 @@ export function MySkills() {
                       onClick={() => (forced ? undefined : toggleGroup(root))}
                       className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
                     >
-                      <PluginIcon icon={groupIcon(root)} />
+                      <PluginIcon icon={source === "github" ? "Github" : groupIcon(root)} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">
                           {root}
@@ -277,6 +314,21 @@ export function MySkills() {
                             ? `${skills.length} skills`
                             : `${onCount} of ${skills.length} on`}
                           {` · ~${compactNumber.format(total(skills))} tokens`}
+                          {(() => {
+                            if (source !== "github") return null;
+                            const updates = skills.filter(
+                              (skill) => data.facts.get(skill.filePath)?.github?.updateAvailable,
+                            ).length;
+                            const extra = repoInfo(root)?.available.length ?? 0;
+                            return (
+                              <>
+                                {updates > 0 ? (
+                                  <span className="text-foreground">{` · ${updates} with updates`}</span>
+                                ) : null}
+                                {extra > 0 ? ` · ${extra} more in the repository` : null}
+                              </>
+                            );
+                          })()}
                         </span>
                       </span>
                       <Icon
@@ -287,7 +339,9 @@ export function MySkills() {
                         )}
                       />
                     </button>
-                    {source === "mine" && needle === "" && switchable.length > 0 ? (
+                    {(source === "mine" || source === "github") &&
+                    needle === "" &&
+                    switchable.length > 0 ? (
                       <Switch
                         checked={anyOn}
                         disabled={busy !== null}
@@ -330,6 +384,42 @@ export function MySkills() {
                       ))}
                     </ul>
                   ) : null}
+                  {open && (repoInfo(root)?.available.length ?? 0) > 0 ? (
+                    <div className="border-t border-border p-2">
+                      <div className="px-1 pb-1.5 text-[11px] text-muted-foreground">
+                        Not installed
+                      </div>
+                      <ul className="grid gap-1.5 sm:grid-cols-2 md:grid-cols-3">
+                        {repoInfo(root)!.available
+                          .filter((item) => needle === "" || item.name.toLowerCase().includes(needle))
+                          .map((item) => {
+                            const info = repoInfo(root)!;
+                            return (
+                              <li
+                                key={item.path}
+                                className="flex min-h-9 items-center gap-2 rounded-md border border-dashed border-border px-2.5 py-1"
+                                title={item.description || item.path}
+                              >
+                                <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                                  {item.name}
+                                </span>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-6 px-2 text-[11px]"
+                                  aria-label={`Install ${item.name}`}
+                                  onClick={() =>
+                                    setAdding(skillLink(info.repo, info.ref, item.path))
+                                  }
+                                >
+                                  Add
+                                </Button>
+                              </li>
+                            );
+                          })}
+                      </ul>
+                    </div>
+                  ) : null}
                 </section>
               );
             })}
@@ -358,6 +448,14 @@ export function MySkills() {
               setOpened(null);
             })
           }
+        />
+      )}
+      {adding === null ? null : (
+        <GithubDialog
+          filePath={null}
+          link={adding}
+          onClose={() => setAdding(null)}
+          onInstalled={reload}
         />
       )}
       {updating === null ? null : (

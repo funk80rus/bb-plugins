@@ -48,6 +48,7 @@ import {
   checkoutSchema,
   createSkillGithub,
   reviewSchema,
+  repoSkillSchema,
 } from "./lib/skill-github";
 import {
   createSkillStore,
@@ -297,6 +298,17 @@ export const rpcContract = defineRpcContract({
     input: z.null(),
     output: z.object({ updates: z.number(), problems: z.array(z.string()) }),
   },
+  github_repos: {
+    input: z.null(),
+    output: z.array(
+      z.object({
+        repo: z.string(),
+        ref: z.string(),
+        checkedAt: z.number().nullable(),
+        available: z.array(repoSkillSchema),
+      }),
+    ),
+  },
   after_update: {
     input: z.null(),
     output: z.object({ automationIds: z.array(z.string()) }),
@@ -416,6 +428,13 @@ export default function plugin(bb: BbPluginApi) {
       label: "Update card stays open on the way from its button",
       default: false,
     },
+    githubDailyCheck: {
+      type: "boolean",
+      label: "Check GitHub skills for updates every day",
+      description:
+        "Once a day, look for new versions of skills installed from GitHub and for new skills in their repositories.",
+      default: true,
+    },
     codexResetButton: {
       type: "boolean",
       label: "Codex limit reset button in the Provider usage card",
@@ -473,6 +492,35 @@ export default function plugin(bb: BbPluginApi) {
       }
       return ok;
     });
+
+  /** Asks GitHub about every linked skill and repository. */
+  async function checkGithub() {
+    // Downloads run outside the queue, so they do not block other changes.
+    const { latest, problems } = await skillGithub.check();
+    await change(async () => {
+      const sources = await skillStore.sources.read();
+      for (const { filePath, tree } of latest) {
+        const source = sources[filePath];
+        if (source !== undefined && source.latestTree !== tree) {
+          await skillStore.sources.set(filePath, {
+            ...source,
+            latestTree: tree,
+          });
+        }
+      }
+    });
+    const sources = Object.values(await skillStore.sources.read());
+    return {
+      updates: sources.filter((item) => item.tree !== item.latestTree).length,
+      problems,
+    };
+  }
+  // Authors add and improve skills; look once a day, at 10:17.
+  bb.background.schedule("github-skills-check", "17 10 * * *", async () => {
+    if ((await settings.get()).githubDailyCheck === false) return;
+    const { problems } = await checkGithub();
+    if (problems.length > 0) bb.log.warn(`GitHub skill check: ${problems.join("; ")}`);
+  });
 
   const addChange = (title: string, details: string, threadId: string | null) =>
     serialize(async () => {
@@ -777,27 +825,8 @@ export default function plugin(bb: BbPluginApi) {
     review_github: ({ id, path }) => skillGithub.review(id, path),
     install_github: ({ id, path }) =>
       change(() => skillGithub.install(id, path)),
-    check_github: async () => {
-      // Downloads run outside the queue, so they do not block other changes.
-      const { latest, problems } = await skillGithub.check();
-      await change(async () => {
-        const sources = await skillStore.sources.read();
-        for (const { filePath, tree } of latest) {
-          const source = sources[filePath];
-          if (source !== undefined && source.latestTree !== tree) {
-            await skillStore.sources.set(filePath, {
-              ...source,
-              latestTree: tree,
-            });
-          }
-        }
-      });
-      const sources = Object.values(await skillStore.sources.read());
-      return {
-        updates: sources.filter((item) => item.tree !== item.latestTree).length,
-        problems,
-      };
-    },
+    check_github: () => checkGithub(),
+    github_repos: () => skillGithub.repos(),
     after_update: async () => ({ automationIds: await afterUpdate.readIds() }),
     traces_summary: () => readTracesSummary(bb),
     export_setup: async () => ({ json: await exportSetup() }),

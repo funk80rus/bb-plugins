@@ -52,6 +52,35 @@ export const reviewSchema = z.object({
   replacesEdits: z.boolean(),
 });
 
+/** Every skill a repository holds, as last seen; installed or not. */
+export const repoSkillSchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  description: z.string(),
+});
+export type RepoSkill = z.infer<typeof repoSkillSchema>;
+const repoListingSchema = z.object({
+  repo: z.string(),
+  ref: z.string(),
+  skills: z.array(repoSkillSchema),
+  /** When GitHub was last asked; null until the first check. */
+  checkedAt: z.number().nullable(),
+});
+type RepoListing = z.infer<typeof repoListingSchema>;
+const REPOS_KEY = "githubRepos";
+const repoKey = (repo: string, ref: string) => `${repo}@${ref}`;
+
+/** SKILL.md folders in a downloaded commit, files or not. */
+async function skillPaths(folder: string): Promise<string[]> {
+  return (await git(["ls-tree", "-r", "-z", "FETCH_HEAD"], folder))
+    .split("\0")
+    .filter((row) => row.startsWith("100"))
+    .map((row) => row.slice(row.indexOf("\t") + 1))
+    .filter((path) => /(^|\/)SKILL\.md$/.test(path))
+    .map((path) => path.replace(/\/?SKILL\.md$/, ""))
+    .slice(0, MAX_SKILLS);
+}
+
 interface Checkout {
   repo: string;
   ref: string;
@@ -182,6 +211,54 @@ export function createSkillGithub(
 ) {
   const checkouts = new Map<string, Checkout>();
 
+  const readRepos = async (): Promise<Record<string, RepoListing>> => {
+    const raw = await bb.storage.kv.get<unknown>(REPOS_KEY);
+    const parsed = z.record(z.string(), repoListingSchema).safeParse(raw ?? {});
+    return parsed.success ? parsed.data : {};
+  };
+  // Repositories are checked in parallel; their writes go one at a time.
+  let writes: Promise<unknown> = Promise.resolve();
+  /** Merges a fresh listing; names and descriptions seen before are kept. */
+  function saveListing(
+    repo: string,
+    ref: string,
+    skills: RepoSkill[],
+    checked: boolean,
+    partial: boolean,
+  ): Promise<void> {
+    const work = () => writeListing(repo, ref, skills, checked, partial);
+    const result = writes.then(work, work);
+    writes = result.catch(() => undefined);
+    return result;
+  }
+  async function writeListing(
+    repo: string,
+    ref: string,
+    skills: RepoSkill[],
+    checked: boolean,
+    partial: boolean,
+  ): Promise<void> {
+    const all = await readRepos();
+    const key = repoKey(repo, ref);
+    const before = all[key];
+    const known = new Map((before?.skills ?? []).map((skill) => [skill.path, skill]));
+    const merged = skills.map((skill) => {
+      const old = known.get(skill.path);
+      return old !== undefined && skill.description === "" ? old : skill;
+    });
+    // A link to one folder lists only part of the repository.
+    const next = partial
+      ? [...(before?.skills ?? []).filter((s) => !merged.some((m) => m.path === s.path)), ...merged]
+      : merged;
+    all[key] = {
+      repo,
+      ref,
+      skills: next.sort((a, b) => a.name.localeCompare(b.name)),
+      checkedAt: checked ? Date.now() : (before?.checkedAt ?? null),
+    };
+    await bb.storage.kv.set(REPOS_KEY, all);
+  }
+
   function close(id: string): void {
     const checkout = checkouts.get(id);
     if (checkout === undefined) return;
@@ -260,6 +337,17 @@ export function createSkillGithub(
       if (found.length === 0) {
         throw new Error("No skills found there: no folder has a SKILL.md.");
       }
+      await saveListing(
+        repo,
+        ref,
+        found.map(({ path: skillPath, name, description }) => ({
+          path: skillPath,
+          name,
+          description,
+        })),
+        false,
+        path !== "",
+      );
       const id = randomUUID();
       checkouts.set(id, {
         repo,
@@ -342,6 +430,18 @@ export function createSkillGithub(
         try {
           const folder = await download(repo, ref, true);
           try {
+            const paths = await skillPaths(folder);
+            await saveListing(
+              repo,
+              ref,
+              paths.map((path) => ({
+                path,
+                name: basename(path === "" ? repo : path),
+                description: "",
+              })),
+              true,
+              false,
+            );
             for (const [filePath, { path }] of entries) {
               const tree = await treeOf(folder, path);
               if (tree === null) {
@@ -361,7 +461,37 @@ export function createSkillGithub(
     return { latest, problems };
   }
 
+  /** Repositories with skills installed here, and what else each one holds. */
+  async function repos() {
+    const sources = Object.entries(await store.sources.read());
+    const listings = await readRepos();
+    const out: {
+      repo: string;
+      ref: string;
+      checkedAt: number | null;
+      available: RepoSkill[];
+    }[] = [];
+    const keys = new Set(sources.map(([, s]) => repoKey(s.repo, s.ref)));
+    for (const key of keys) {
+      const [, first] = sources.find(([, s]) => repoKey(s.repo, s.ref) === key)!;
+      const installed = new Set(
+        sources
+          .filter(([, s]) => repoKey(s.repo, s.ref) === key)
+          .map(([, s]) => s.path),
+      );
+      const listing = listings[key];
+      out.push({
+        repo: first.repo,
+        ref: first.ref,
+        checkedAt: listing?.checkedAt ?? null,
+        available: (listing?.skills ?? []).filter((skill) => !installed.has(skill.path)),
+      });
+    }
+    return out.sort((a, b) => a.repo.localeCompare(b.repo));
+  }
+
   return {
+    repos,
     openLink: async (link: string) => {
       const { repo, ref, path } = await parseLink(link);
       return open(repo, ref, path);

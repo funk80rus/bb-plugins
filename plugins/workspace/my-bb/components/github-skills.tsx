@@ -52,10 +52,13 @@ export function InstallFromGithub({
 /** Asks for a link, or starts with the update of one linked skill. */
 export function GithubDialog({
   filePath,
+  link: startLink,
   onClose,
   onInstalled,
 }: {
   filePath: string | null;
+  /** Opens this link right away, e.g. one skill from a known repository. */
+  link?: string;
   onClose: () => void;
   onInstalled?: () => Promise<void>;
 }) {
@@ -89,10 +92,11 @@ export function GithubDialog({
   useEffect(() => {
     closed.current = false;
     if (filePath !== null) void download({ filePath });
+    else if (startLink) void download({ link: startLink });
     return () => {
       closed.current = true;
     };
-  }, [download, filePath]);
+  }, [download, filePath, startLink]);
   const id = checkout?.id;
   useEffect(() => {
     if (id === undefined) return;
