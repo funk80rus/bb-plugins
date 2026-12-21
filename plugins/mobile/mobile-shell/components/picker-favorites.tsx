@@ -1,8 +1,10 @@
 // Favorites pinned at the top of bb's phone model picker. The phone picker is a
 // bottom drawer with one tab per provider; Model Favorites only adapts the
-// desktop picker. This draws a "Favorites" block between the search box and
-// the model list, with every starred model across all providers. A tap drives
-// bb's own controls: the provider tab, the model row, then the reasoning radio.
+// desktop picker. This adds a star tab before the provider tabs. The star tab
+// swaps the model list for every starred model across all providers; any
+// provider tab brings that provider's list back. The picker opens on bb's own
+// list. A tap on a favorite drives bb's own controls: the provider tab, the
+// model row, then the reasoning radio.
 //
 // The block is plain DOM on purpose: bb's drawer is React, and a React portal
 // from a plugin tree would route events through the wrong tree.
@@ -14,10 +16,20 @@ const MOBILE = "(max-width: 47.99rem)";
 const SEARCH = 'input[placeholder="Search models"]';
 const BLOCK = "data-ms-favs";
 const STYLE_ID = "mobile-shell-picker-favorites";
+const MODE = "data-ms-favs-mode";
+const TAB = "data-ms-fav-tab";
+const PROVIDERS = '[role="group"][aria-label="Providers"]';
 
 const FAV_CSS = `
-[${BLOCK}] { flex: none; max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain;
-  border-bottom: 1px solid var(--border); padding: 4px 4px 6px; }
+[data-persistent-drawer-content]:not([${MODE}]) [${BLOCK}] { display: none; }
+[${MODE}] [${BLOCK}] + * { flex: none; }
+[${MODE}] [${BLOCK}] + * > .overflow-y-auto { display: none; }
+[${MODE}] ${PROVIDERS} button[aria-pressed="true"]:not([${TAB}]) {
+  border-color: transparent; color: var(--muted-foreground); }
+[${MODE}] button[${TAB}] { border-color: var(--foreground); color: var(--foreground); }
+button[${TAB}] svg { width: 100%; height: 100%; fill: currentColor; }
+[${BLOCK}] { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px 4px 6px; }
 [${BLOCK}] [data-ms-favs-head] { display: flex; align-items: center; gap: 6px; padding: 6px 8px 4px;
   font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
 [${BLOCK}] [data-ms-favs-head] svg { width: 12px; height: 12px; fill: currentColor; }
@@ -32,6 +44,7 @@ const FAV_CSS = `
 [${BLOCK}] [data-ms-fav-name] { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [${BLOCK}] [data-ms-fav-level] { flex: none; font-size: 13px; color: var(--muted-foreground); }
 [${BLOCK}][data-busy] { opacity: 0.6; pointer-events: none; }
+[${BLOCK}] [data-ms-favs-empty] { padding: 12px 8px; font-size: 13px; color: var(--muted-foreground); }
 `;
 
 const STAR =
@@ -175,6 +188,10 @@ function draw(
     });
     block.append(button);
   }
+  const empty = document.createElement("div");
+  empty.setAttribute("data-ms-favs-empty", "");
+  empty.textContent = "No favorites match";
+  block.append(empty);
   list.before(block);
   filter(block, search.value);
   return block;
@@ -188,7 +205,41 @@ function filter(block: HTMLElement, query: string) {
     button.hidden = !match;
     if (match) shown++;
   }
-  block.hidden = shown === 0;
+  const empty = block.querySelector<HTMLElement>("[data-ms-favs-empty]");
+  if (empty) empty.hidden = shown > 0;
+}
+
+/** The star tab before bb's provider tabs; it toggles the favorites view. */
+function ensureTab(picker: HTMLElement): void {
+  const group = picker.querySelector<HTMLElement>(PROVIDERS);
+  if (!group || group.querySelector(`[${TAB}]`)) return;
+  const template = group.querySelector<HTMLButtonElement>('button[aria-pressed="false"]') ??
+    group.querySelector<HTMLButtonElement>("button");
+  const tab = document.createElement("button");
+  tab.type = "button";
+  tab.setAttribute(TAB, "");
+  tab.title = "Favorites";
+  tab.setAttribute("aria-label", "Favorites");
+  tab.className = (template?.className ?? "flex items-center justify-center border-b-2")
+    .replace(/\bborder-foreground\b/g, "border-transparent")
+    .replace(/\btext-foreground\b/g, "text-muted-foreground");
+  const box = template?.firstElementChild?.cloneNode(false) as HTMLElement | undefined;
+  const icon = box ?? document.createElement("span");
+  icon.removeAttribute("style");
+  icon.innerHTML = STAR;
+  tab.append(icon);
+  tab.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMode(picker, !picker.hasAttribute(MODE));
+  });
+  group.prepend(tab);
+}
+
+function setMode(picker: HTMLElement, on: boolean): void {
+  if (on) picker.setAttribute(MODE, "");
+  else picker.removeAttribute(MODE);
+  picker.querySelector(`[${TAB}]`)?.setAttribute("aria-pressed", String(on));
 }
 
 export function PickerFavorites() {
@@ -219,7 +270,8 @@ export function PickerFavorites() {
         (input) => pickerOf(input)?.getAttribute("data-state") === "open",
       );
       if (!search) {
-        document.querySelectorAll(`[${BLOCK}]`).forEach((node) => node.remove());
+        document.querySelectorAll(`[${BLOCK}], [${TAB}]`).forEach((node) => node.remove());
+        document.querySelectorAll(`[${MODE}]`).forEach((node) => node.removeAttribute(MODE));
         if (open) open.removeEventListener("input", onInput);
         open = null;
         favorites = null; // Fetch again next time, so new stars show up.
@@ -248,8 +300,25 @@ export function PickerFavorites() {
         return;
       }
       const picker = pickerOf(search);
-      if (picker && !picker.querySelector(`[${BLOCK}]`)) draw(search, favorites);
+      if (!picker) return;
+      if (!favorites.length) {
+        picker.querySelector(`[${TAB}]`)?.remove();
+        setMode(picker, false);
+        return;
+      }
+      ensureTab(picker);
+      if (!picker.querySelector(`[${BLOCK}]`)) draw(search, favorites);
     };
+
+    // A provider tab brings that provider's own list back.
+    const onClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const tab = target?.closest(`${PROVIDERS} button`);
+      if (!tab || tab.hasAttribute(TAB)) return;
+      const picker = tab.closest<HTMLElement>("[data-persistent-drawer-content]");
+      if (picker) setMode(picker, false);
+    };
+    document.addEventListener("click", onClick, true);
 
     const observer = new MutationObserver(sync);
     observer.observe(document.body, {
@@ -261,8 +330,10 @@ export function PickerFavorites() {
     sync();
     return () => {
       observer.disconnect();
+      document.removeEventListener("click", onClick, true);
       open?.removeEventListener("input", onInput);
-      document.querySelectorAll(`[${BLOCK}]`).forEach((node) => node.remove());
+      document.querySelectorAll(`[${BLOCK}], [${TAB}]`).forEach((node) => node.remove());
+      document.querySelectorAll(`[${MODE}]`).forEach((node) => node.removeAttribute(MODE));
       style.remove();
     };
   }, [enabled, rpc]);

@@ -16,7 +16,7 @@ Each feature is an independent boolean toggle in plugin settings and **My BB →
 - `mobileGestures` — add subtle edge depth to the open sidebar drawer and drag-to-dismiss on the quick-navigation sheet without interfering with BB's native 1:1 panel swipes (default on).
 - `mobileMotion` — animate popovers and menus cleanly and add subtle touch press feedback without shaking route content (default on).
 - `threadMenuCompletion` — show **Mark as done** and **Restore to Focus** in the open thread's header menu (`⋯`) on phones while keeping BB's native archive handlers intact (default off).
-- `pickerFavorites` — pin the models starred with the [Model Favorites](https://github.com/QUNETOL57/bb-model-favorites) plugin at the top of the phone model picker, across all providers. One tap switches provider, model and reasoning, then closes the picker (default off). Star models in the desktop picker; without Model Favorites the block stays hidden.
+- `pickerFavorites` — add a star tab before the provider tabs of the phone model picker. It lists the models starred with the [Model Favorites](https://github.com/QUNETOL57/bb-model-favorites) plugin across all providers; any provider tab brings that provider's own list back. The picker opens on bb's own list. One tap on a favorite switches provider, model and reasoning, then closes the picker (default off). Star models in the desktop picker; without Model Favorites the star tab stays hidden.
 
 ## Notes
 

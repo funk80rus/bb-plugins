@@ -108,9 +108,9 @@ export default async function plugin(bb: BbPluginApi) {
     },
     pickerFavorites: {
       type: "boolean",
-      label: "Favorite models pinned in the phone model picker",
+      label: "Favorites tab in the phone model picker",
       description:
-        "On phones, pin the models starred with the Model Favorites plugin at the top of the model picker, across all providers. One tap sets provider, model and reasoning.",
+        "On phones, add a star tab to the model picker with the models starred in the Model Favorites plugin, across all providers. One tap sets provider, model and reasoning.",
       default: false,
     },
   });
