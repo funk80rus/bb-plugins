@@ -44,6 +44,7 @@ import {
 import { canSwitchSkill, changedPreferences, isMine } from "./lib/setup";
 import { fileChangeSchema, readFrontmatter } from "./lib/skill-files";
 import { listSkillFacts, skillFactsSchema } from "./lib/skill-facts";
+import { createSkillAuto } from "./lib/skill-auto";
 import {
   checkoutSchema,
   createSkillGithub,
@@ -298,6 +299,10 @@ export const rpcContract = defineRpcContract({
     input: z.null(),
     output: z.object({ updates: z.number(), problems: z.array(z.string()) }),
   },
+  set_skill_auto: {
+    input: z.object({ filePath: z.string().min(1).max(4096), auto: z.boolean() }),
+    output: okSchema,
+  },
   github_repos: {
     input: z.null(),
     output: z.array(
@@ -446,6 +451,7 @@ export default function plugin(bb: BbPluginApi) {
   const skillSwitch = createSkillSwitch(bb);
   const skillStore = createSkillStore(bb, skillSwitch);
   const skillGithub = createSkillGithub(bb, skillSwitch, skillStore);
+  const skillAuto = createSkillAuto(skillSwitch, skillStore);
   const readChanges = async () =>
     (await bb.storage.kv.get<Change[]>("changes")) ?? [];
   const readNotes = async () =>
@@ -813,6 +819,8 @@ export default function plugin(bb: BbPluginApi) {
       change(() => skillGithub.install(id, path)),
     check_github: () => checkGithub(),
     github_repos: () => skillGithub.repos(),
+    set_skill_auto: ({ filePath, auto }) =>
+      change(() => skillAuto.set(filePath, auto)),
     after_update: async () => ({ automationIds: await afterUpdate.readIds() }),
     traces_summary: () => readTracesSummary(bb),
     export_setup: async () => ({ json: await exportSetup() }),

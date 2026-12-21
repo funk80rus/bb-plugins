@@ -33,6 +33,7 @@ export function SkillDialog({
   onSaved,
   facts,
   actions,
+  control,
 }: {
   skill: Skill | DisabledSkill;
   onClose: () => void;
@@ -41,6 +42,8 @@ export function SkillDialog({
   facts?: ReactNode;
   /** Buttons for the skill, such as favorite or trash. */
   actions?: ReactNode;
+  /** A setting row shown above the text, such as automatic use. */
+  control?: ReactNode;
 }) {
   const sdk = useSdk();
   const rpc = useRpc<typeof rpcContract>();
@@ -92,6 +95,7 @@ export function SkillDialog({
             {editable ? "" : " (read-only)"}
           </div>
         </div>
+        {control}
         {actions ? <div className="-ml-2 flex flex-wrap gap-1">{actions}</div> : null}
         {editable ? (
           <Filter label="View" options={TABS} value={tab} onChange={setTab} />

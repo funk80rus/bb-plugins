@@ -441,6 +441,16 @@ export function MySkills() {
           onClose={() => setOpened(null)}
           onSaved={reload}
           onStar={(on) => setFavorite(opened, on)}
+          onAuto={(auto) =>
+            act(`skill:${opened.filePath}`, "Could not change automatic use", async () => {
+              await rpc.call("set_skill_auto", { filePath: opened.filePath, auto });
+              toast.success(
+                auto
+                  ? `Agents can use ${opened.name} on their own`
+                  : `${opened.name} runs only when you call it`,
+              );
+            })
+          }
           onTrash={() =>
             act(`skill:${opened.filePath}`, "Could not delete the skill", async () => {
               await rpc.call("trash_skill", { filePath: opened.filePath });
@@ -479,6 +489,7 @@ function OpenedSkill({
   onClose,
   onSaved,
   onStar,
+  onAuto,
   onTrash,
 }: {
   skill: Row;
@@ -489,14 +500,37 @@ function OpenedSkill({
   onClose: () => void;
   onSaved: () => Promise<void>;
   onStar: (on: boolean) => void;
+  onAuto: (auto: boolean) => void;
   onTrash: () => void;
 }) {
   const on = "id" in skill;
+  const editable = !on || canSwitchSkill(skill);
+  const auto = !(facts?.manualOnly ?? manual);
   return (
     <SkillDialog
       skill={skill}
       onClose={onClose}
       onSaved={onSaved}
+      control={
+        editable ? (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+            <div className="min-w-0">
+              <div className="text-sm">Agents use it on their own</div>
+              <div className="text-xs text-muted-foreground">
+                {auto
+                  ? "Its description is in every thread; agents call it when it fits."
+                  : `Off: runs only when you call /${skill.name}, and takes no context until then.`}
+              </div>
+            </div>
+            <Switch
+              checked={auto}
+              disabled={busy}
+              label="Agents use it on their own"
+              onChange={onAuto}
+            />
+          </div>
+        ) : null
+      }
       facts={
         <>
           {!on

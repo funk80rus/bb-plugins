@@ -60,6 +60,10 @@ Sidebar page with your whole bb setup.
   per repository, an Update button, and the repository's other skills under
   "Not installed". Check for updates (manual only) downloads only folder
   listings to find updates and new skills.
+- `lib/skill-auto.ts`: the skill dialog's "Agents use it on their own" switch.
+  Off writes `disable-model-invocation: true` to SKILL.md (Claude Code) and
+  `policy.allow_implicit_invocation: false` to agents/openai.yaml (Codex),
+  after saving a version; on removes both.
 - `lib/tokens.ts`: the estimate of what a skill adds to every thread.
 - `lib/interface-changes.ts`: interface changes as switches. The list comes from
   bb's live settings plus CSS styles stored here; switched-off values are kept in
