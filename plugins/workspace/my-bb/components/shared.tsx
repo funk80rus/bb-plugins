@@ -236,7 +236,7 @@ export function Filter<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex gap-1">
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap gap-1">
       {options.map((option) => (
         <Button
           key={option.value}

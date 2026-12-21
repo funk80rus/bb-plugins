@@ -206,7 +206,7 @@ export function MySkills() {
       rpc.call("set_favorite_skill", { key: favoriteKey(skill), on }),
     );
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-4">
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
           <SearchInput label="Search skills" value={query} onChange={setQuery} />
@@ -279,7 +279,7 @@ export function MySkills() {
                 : "No skills here yet."}
         </Status>
       ) : (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           {[...groups]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([root, skills]) => {
@@ -295,7 +295,7 @@ export function MySkills() {
               return (
                 <section
                   key={root}
-                  className="rounded-lg border border-border bg-card"
+                  className="min-w-0 rounded-lg border border-border bg-card"
                 >
                   <div className="flex items-center gap-2 p-2 pr-3">
                     <button
@@ -358,7 +358,7 @@ export function MySkills() {
                     ) : null}
                   </div>
                   {open ? (
-                    <ul className="grid gap-1.5 border-t border-border p-2 sm:grid-cols-2 md:grid-cols-3">
+                    <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5 border-t border-border p-2 sm:grid-cols-2 md:grid-cols-3">
                       {[...skills].sort(compare).map((skill) => (
                         <SkillTile
                           key={skill.filePath}
@@ -389,7 +389,7 @@ export function MySkills() {
                       <div className="px-1 pb-1.5 text-[11px] text-muted-foreground">
                         Not installed
                       </div>
-                      <ul className="grid gap-1.5 sm:grid-cols-2 md:grid-cols-3">
+                      <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5 sm:grid-cols-2 md:grid-cols-3">
                         {repoInfo(root)!.available
                           .filter((item) => needle === "" || item.name.toLowerCase().includes(needle))
                           .map((item) => {
