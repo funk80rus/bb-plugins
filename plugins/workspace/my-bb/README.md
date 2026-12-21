@@ -58,8 +58,8 @@ Sidebar page with your whole bb setup.
   repositories; `lib/skill-sources.ts` remembers where each one came from.
   My skills → From GitHub groups them by repository, with a switch per skill and
   per repository, an Update button, and the repository's other skills under
-  "Not installed". A daily schedule (setting `githubDailyCheck`, on by default)
-  downloads only folder listings to find updates and new skills.
+  "Not installed". Check for updates (manual only) downloads only folder
+  listings to find updates and new skills.
 - `lib/tokens.ts`: the estimate of what a skill adds to every thread.
 - `lib/interface-changes.ts`: interface changes as switches. The list comes from
   bb's live settings plus CSS styles stored here; switched-off values are kept in

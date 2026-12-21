@@ -428,13 +428,6 @@ export default function plugin(bb: BbPluginApi) {
       label: "Update card stays open on the way from its button",
       default: false,
     },
-    githubDailyCheck: {
-      type: "boolean",
-      label: "Check GitHub skills for updates every day",
-      description:
-        "Once a day, look for new versions of skills installed from GitHub and for new skills in their repositories.",
-      default: true,
-    },
     codexResetButton: {
       type: "boolean",
       label: "Codex limit reset button in the Provider usage card",
@@ -515,13 +508,6 @@ export default function plugin(bb: BbPluginApi) {
       problems,
     };
   }
-  // Authors add and improve skills; look once a day, at 10:17.
-  bb.background.schedule("github-skills-check", "17 10 * * *", async () => {
-    if ((await settings.get()).githubDailyCheck === false) return;
-    const { problems } = await checkGithub();
-    if (problems.length > 0) bb.log.warn(`GitHub skill check: ${problems.join("; ")}`);
-  });
-
   const addChange = (title: string, details: string, threadId: string | null) =>
     serialize(async () => {
       const changes = await readChanges();
