@@ -16,6 +16,10 @@
       "source": "./plugins/workspace/my-chat"
     },
     {
+      "name": "personal-space",
+      "source": "./plugins/workspace/personal-space"
+    },
+    {
       "name": "image-canvas",
       "source": "./plugins/creative/image-canvas"
     },

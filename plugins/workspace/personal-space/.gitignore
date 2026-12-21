@@ -1,0 +1,11 @@
+dist/
+node_modules/
+# develop-framework working artifacts (kept locally, not published)
+grace/
+logs/
+plans/
+.state/
+task.md
+test_guide*.md
+AGENTS.md
+**/AGENTS.md
