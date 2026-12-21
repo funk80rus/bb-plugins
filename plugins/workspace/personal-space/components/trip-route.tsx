@@ -200,7 +200,7 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
             </linearGradient>
           </defs>
           <g transform={`translate(${view.tx} ${view.ty}) scale(${view.scale})`}>
-            <path d={POLAND_PATH} className="fill-foreground/[0.05] stroke-foreground/20" strokeWidth={1.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <path d={POLAND_PATH} style={{ fill: "color-mix(in srgb, currentColor 5%, transparent)", stroke: "color-mix(in srgb, currentColor 20%, transparent)" }} strokeWidth={1.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             {routePath && (
               <>
                 <path d={routePath} fill="none" stroke="#f6a43c" strokeOpacity={0.16} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
