@@ -63,7 +63,6 @@ import {
   disabledSkillSchema,
   listBbSkills,
 } from "./lib/skill-switch";
-import { readTracesSummary, tracesSummarySchema } from "./lib/traces";
 
 const changeSchema = z.object({
   id: z.string(),
@@ -317,10 +316,6 @@ export const rpcContract = defineRpcContract({
   after_update: {
     input: z.null(),
     output: z.object({ automationIds: z.array(z.string()) }),
-  },
-  traces_summary: {
-    input: z.null(),
-    output: tracesSummarySchema,
   },
   export_setup: {
     input: z.null(),
@@ -822,7 +817,6 @@ export default function plugin(bb: BbPluginApi) {
     set_skill_auto: ({ filePath, auto }) =>
       change(() => skillAuto.set(filePath, auto)),
     after_update: async () => ({ automationIds: await afterUpdate.readIds() }),
-    traces_summary: () => readTracesSummary(bb),
     export_setup: async () => ({ json: await exportSetup() }),
   });
 

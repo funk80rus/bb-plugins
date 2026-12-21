@@ -1,12 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
 import {
-  experimental_useCodeTheme,
   useBbNavigate,
   useRpc,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { Change, OverviewShortcut, rpcContract } from "../server";
-import type { TracesSummary } from "@/lib/traces";
 import {
   AskAgent,
   List,
@@ -71,203 +69,6 @@ interface ResolvedShortcut {
   };
 }
 
-type PhaseKey = keyof TracesSummary["phases"];
-
-const PHASES: readonly { key: PhaseKey; label: string }[] = [
-  { key: "tools", label: "Tools" },
-  { key: "subagents", label: "Subagents" },
-  { key: "thinking", label: "Thinking" },
-  { key: "writing", label: "Writing" },
-  { key: "model", label: "Model" },
-  { key: "waiting", label: "Waiting" },
-  { key: "compaction", label: "Compaction" },
-  { key: "startup", label: "Starting" },
-];
-
-const PHASE_COLORS: Record<"light" | "dark", Record<PhaseKey, string>> = {
-  light: {
-    waiting: "#eda100",
-    startup: "#a3a29d",
-    compaction: "#2a78d6",
-    tools: "#1baf7a",
-    subagents: "#c8c7c2",
-    writing: "#e87ba4",
-    thinking: "#9085e9",
-    model: "#4a3aa7",
-  },
-  dark: {
-    waiting: "#c98500",
-    startup: "#6f6e69",
-    compaction: "#3987e5",
-    tools: "#199e70",
-    subagents: "#55544f",
-    writing: "#d55181",
-    thinking: "#b4adf3",
-    model: "#7d70e0",
-  },
-};
-
-function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "0s";
-  const sec = Math.round(ms / 1000);
-  if (sec < 60) return `${sec}s`;
-  const min = Math.floor(sec / 60);
-  const remSec = sec % 60;
-  if (min < 60) return remSec > 0 ? `${min}m ${remSec}s` : `${min}m`;
-  const hr = Math.floor(min / 60);
-  const remMin = min % 60;
-  return remMin > 0 ? `${hr}h ${remMin}m` : `${hr}h`;
-}
-
-function TracesStatsCard({
-  traces,
-  loading,
-}: {
-  traces: TracesSummary | null;
-  loading: boolean;
-}) {
-  const { mode } = experimental_useCodeTheme();
-  const colors = PHASE_COLORS[mode === "light" ? "light" : "dark"];
-
-  if (!loading && traces && !traces.available) {
-    return null;
-  }
-
-  const totalPhaseMs = traces
-    ? PHASES.reduce((acc, p) => acc + traces.phases[p.key], 0)
-    : 0;
-  const nonZeroPhases = traces
-    ? PHASES.filter((p) => traces.phases[p.key] > 0).sort(
-        (a, b) => traces.phases[b.key] - traces.phases[a.key],
-      )
-    : [];
-
-  const metrics = traces
-    ? [
-        { label: "Active time", value: formatDuration(traces.activeMs) },
-        { label: "Threads", value: String(traces.threads) },
-        { label: "Turns", value: String(traces.turns) },
-        { label: "Tool calls", value: String(traces.toolCalls) },
-        { label: "Subagents", value: String(traces.subagents) },
-        {
-          label: "Errors",
-          value: String(traces.errors),
-          alert: traces.errors > 0,
-        },
-      ]
-    : [];
-
-  return (
-    <section className="rounded-lg border border-border bg-card p-3.5 sm:p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden
-            className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground"
-          >
-            <Icon name="ChartColumn" className="size-3.5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-medium leading-tight">
-              Traces
-            </h2>
-            <div className="text-xs text-muted-foreground">
-              {loading || traces === null
-                ? "Loading recent activity…"
-                : traces.threads === 0
-                  ? "No traced threads yet"
-                  : `Last ${traces.threads} thread${traces.threads === 1 ? "" : "s"}`}
-            </div>
-          </div>
-        </div>
-        <a
-          href="/plugins/agent-traces/traces"
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span>Open Traces</span>
-          <Icon name="ChevronRight" className="size-3.5" />
-        </a>
-      </div>
-
-      {loading || traces === null ? (
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="space-y-1.5">
-              <div className="h-2.5 w-14 animate-pulse rounded bg-muted" />
-              <div className="h-5 w-10 animate-pulse rounded bg-muted" />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-3 gap-y-2.5 sm:grid-cols-6">
-            {metrics.map((metric) => (
-              <div
-                key={metric.label}
-                className="min-w-0 border-l border-border px-2.5 first:border-l-0 first:pl-0"
-              >
-                <div className="truncate text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                  {metric.label}
-                </div>
-                <div
-                  className={cn(
-                    "mt-0.5 truncate text-base font-medium tabular-nums",
-                    metric.alert && "text-destructive",
-                  )}
-                >
-                  {metric.value}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {totalPhaseMs > 0 ? (
-            <div className="mt-3 space-y-2">
-              <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
-                {PHASES.map((phase) => {
-                  const val = traces.phases[phase.key];
-                  if (val <= 0) return null;
-                  const pct = Math.round((val / totalPhaseMs) * 100);
-                  return (
-                    <span
-                      key={phase.key}
-                      title={`${phase.label}: ${formatDuration(val)} (${pct}%)`}
-                      style={{
-                        flex: val,
-                        backgroundColor: colors[phase.key],
-                      }}
-                    />
-                  );
-                })}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                {nonZeroPhases.slice(0, 5).map((phase) => {
-                  const val = traces.phases[phase.key];
-                  const pct = Math.round((val / totalPhaseMs) * 100);
-                  return (
-                    <span
-                      key={phase.key}
-                      className="inline-flex items-center gap-1.5 tabular-nums"
-                    >
-                      <span
-                        aria-hidden
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: colors[phase.key] }}
-                      />
-                      <span>{phase.label}</span>
-                      <span className="text-foreground/80">{pct}%</span>
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-        </>
-      )}
-    </section>
-  );
-}
-
 export function OverviewTab({
   changes,
   shortcuts,
@@ -289,10 +90,6 @@ export function OverviewTab({
   const [pickerQuery, setPickerQuery] = useState("");
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
-
-  const tracesLoad = useLoad(
-    useCallback(() => rpc.call("traces_summary"), [rpc]),
-  );
 
   const { data, error, reload: reloadSummary } = useLoad(
     useCallback(async () => {
@@ -559,12 +356,6 @@ export function OverviewTab({
 
   return (
     <div className="space-y-6">
-      {/* Top: Agent Traces statistics */}
-      <TracesStatsCard
-        traces={tracesLoad.data}
-        loading={tracesLoad.data === null && tracesLoad.error === null}
-      />
-
       {/* Minimalist Quick Access shortcuts */}
       <Section
         title="Quick access"
