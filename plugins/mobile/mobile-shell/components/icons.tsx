@@ -230,3 +230,24 @@ export function CloseIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function PersonalIcon(props: IconProps) {
+  const size = props.size ?? 22;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={props.className}
+    >
+      <circle cx="12" cy="8" r="4" />
+      <path d="M20 21a8 8 0 0 0-16 0" />
+    </svg>
+  );
+}

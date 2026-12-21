@@ -54,7 +54,7 @@ export default async function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Bottom navigation bar on phones",
       description:
-        "On screens narrower than 48rem, show a fixed iOS-style bottom tab bar for Home, Chat, My BB, and Settings (hold Settings for more destinations & footer customization).",
+        "On screens narrower than 48rem, show a fixed iOS-style bottom tab bar for Home, Chat, My BB, Personal (when installed), and Settings (hold Settings for more destinations & footer customization).",
       default: true,
     },
     wideMobileSidebar: {

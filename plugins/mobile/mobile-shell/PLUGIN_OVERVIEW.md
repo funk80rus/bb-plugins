@@ -2,7 +2,7 @@ Mobile Shell reshapes BB's phone layout around thumb-friendly navigation while k
 
 ## Fixed bottom tab bar
 
-A translucent glass bar fixed to the bottom edge with four destinations: Home, Chat, My BB, and Settings. It stays stationary across views and panel swipes and yields only when the software keyboard is open. BB's `app-layout-content-shell` bottom inset reserves exact space for the bar, and the sidebar footer is padded above it so quotas and BB's native footer customization (`•••`) stay directly accessible.
+A translucent glass bar fixed to the bottom edge with Home, Chat, My BB, Personal (shown only while the Personal plugin is on), and Settings. It stays stationary across views and panel swipes and yields only when the software keyboard is open. BB's `app-layout-content-shell` bottom inset reserves exact space for the bar, and the sidebar footer is padded above it so quotas and BB's native footer customization (`•••`) stay directly accessible.
 
 ## Quick destinations and footer customization sheet
 

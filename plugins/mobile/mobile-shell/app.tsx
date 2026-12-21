@@ -13,6 +13,7 @@ import {
 import { useMedia, usePathname } from "@/lib/hooks";
 import {
   clickRailButton,
+  hasRailButton,
   closeMobileSidebar,
   openNativeCustomizeFooter,
   pushRoute,
@@ -76,10 +77,10 @@ const CSS = `
   [data-ms-tabbar-track] {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--ms-tab-count, 4), minmax(0, 1fr));
     gap: 0;
     width: 100%;
-    max-width: 264px;
+    max-width: calc(66px * var(--ms-tab-count, 4));
     margin: 0 auto;
   }
   [data-ms-tab-indicator] {
@@ -87,7 +88,7 @@ const CSS = `
     top: 0;
     bottom: 0;
     left: 0;
-    width: 25%;
+    width: calc(100% / var(--ms-tab-count, 4));
     z-index: 0;
     pointer-events: none;
     opacity: 1;
@@ -676,6 +677,8 @@ function MobileShell() {
         ? "chat"
         : panel?.pluginId === "my-bb"
           ? "mybb"
+          : panel?.pluginId === "personal-space"
+            ? "personal"
           : panel === null && !isSettingsPath
             ? "home"
             : null;
@@ -692,6 +695,16 @@ function MobileShell() {
   }, [pendingTab, activeTab]);
 
   const displayTab = pendingTab ?? activeTab;
+
+  // The Personal tab follows the Personal plugin: it is shown while its rail button exists.
+  const [personalAvailable, setPersonalAvailable] = useState(false);
+  useEffect(() => {
+    if (!tabbarEnabled) return;
+    const check = () => setPersonalAvailable(hasRailButton("Personal") || panel?.pluginId === "personal-space");
+    check();
+    const timers = [800, 2500, 6000].map((ms) => window.setTimeout(check, ms));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [tabbarEnabled, pathname, panel?.pluginId]);
 
   const goHome = () => {
     setPendingTab("home");
@@ -712,6 +725,13 @@ function MobileShell() {
     const clicked = clickRailButton("My BB");
     closeMobileSidebar();
     if (!clicked) pushRoute("/plugins/my-bb/setup");
+  };
+
+  const goPersonal = () => {
+    setPendingTab("personal");
+    const clicked = clickRailButton("Personal");
+    closeMobileSidebar();
+    if (!clicked) pushRoute("/plugins/personal-space/personal");
   };
 
   const goSettings = () => {
@@ -790,6 +810,7 @@ function MobileShell() {
           onHome={goHome}
           onChat={goChat}
           onMyBb={goMyBb}
+          onPersonal={personalAvailable ? goPersonal : null}
           onSettings={goSettings}
           onOpenMore={openSheet}
         />

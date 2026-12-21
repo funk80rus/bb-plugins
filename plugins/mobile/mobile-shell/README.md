@@ -1,6 +1,6 @@
 # Mobile Shell
 
-A complete phone-first layout for [BB](https://getbb.app) on screens narrower than `48rem`: a fixed iOS-style bottom tab bar (Home, Chat, My BB, Settings — hold Settings for quick destinations and footer customization), a full-width mobile sidebar, a compact pill composer with a folder-triggered settings bottom sheet, a clean floating header, and mobile thread menu labels.
+A complete phone-first layout for [BB](https://getbb.app) on screens narrower than `48rem`: a fixed iOS-style bottom tab bar (Home, Chat, My BB, Personal when the Personal plugin is on, Settings — hold Settings for quick destinations and footer customization), a full-width mobile sidebar, a compact pill composer with a folder-triggered settings bottom sheet, a clean floating header, and mobile thread menu labels.
 
 Every change is scoped to `@media (max-width: 47.99rem)` and uses BB's theme tokens. Desktop viewports (`>= 48rem`) are visually unchanged.
 
@@ -8,7 +8,7 @@ Every change is scoped to `@media (max-width: 47.99rem)` and uses BB's theme tok
 
 Each feature is an independent boolean toggle in plugin settings and **My BB → Interface → Plugins**:
 
-- `bottomTabBar` — show the fixed bottom tab bar with Home, Chat, My BB, and Settings on phones (default on).
+- `bottomTabBar` — show the fixed bottom tab bar with Home, Chat, My BB, Personal (when installed), and Settings on phones (default on).
 - `wideMobileSidebar` — collapse the left icon rail so the mobile sidebar drawer gets its full width (default on).
 - `compactPillComposer` — render the composer as a compact rounded pill that expands as you type (default on).
 - `composerSheet` — hide the crowded picker row under the composer and open project, workspace, branch, agent, and permission pickers from a folder button as an iOS-style bottom sheet with drag-to-dismiss, opening on the first tap even while the iPhone keyboard is active (default on).

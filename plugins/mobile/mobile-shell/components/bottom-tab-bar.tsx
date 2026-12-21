@@ -7,16 +7,10 @@ import {
   GearIcon,
   HouseIcon,
   MyBbIcon,
+  PersonalIcon,
 } from "@/components/icons";
 
-export type ActiveTab = "home" | "chat" | "mybb" | "settings" | null;
-
-const ACTIVE_INDEX: Record<Exclude<ActiveTab, null>, number> = {
-  home: 0,
-  chat: 1,
-  mybb: 2,
-  settings: 3,
-};
+export type ActiveTab = "home" | "chat" | "mybb" | "personal" | "settings" | null;
 
 const LONG_PRESS_MS = 450;
 
@@ -27,6 +21,8 @@ interface Props {
   onHome: () => void;
   onChat: () => void;
   onMyBb: () => void;
+  /** Shown only when the Personal plugin is installed and enabled. */
+  onPersonal: (() => void) | null;
   onSettings: () => void;
   onOpenMore: () => void;
 }
@@ -38,6 +34,7 @@ export function BottomTabBar({
   onHome,
   onChat,
   onMyBb,
+  onPersonal,
   onSettings,
   onOpenMore,
 }: Props) {
@@ -64,20 +61,25 @@ export function BottomTabBar({
     };
   }, []);
 
-  const activeIndex = active === null ? 0 : ACTIVE_INDEX[active];
-  const trackStyle = { "--ms-active-index": String(activeIndex) } as CSSProperties;
-
   const tabs = [
     { key: "home", label: "Home", Icon: HouseIcon, onPress: onHome },
     { key: "chat", label: "Chat", Icon: ChatIcon, onPress: onChat },
     { key: "mybb", label: "My BB", Icon: MyBbIcon, onPress: onMyBb },
+    ...(onPersonal ? [{ key: "personal", label: "Personal", Icon: PersonalIcon, onPress: onPersonal }] : []),
     {
       key: "settings",
       label: "Settings (hold for more & footer customization)",
       Icon: GearIcon,
       onPress: onSettings,
     },
-  ] as const;
+  ];
+
+  const found = tabs.findIndex((tab) => tab.key === active);
+  const activeIndex = found < 0 ? 0 : found;
+  const trackStyle = {
+    "--ms-active-index": String(activeIndex),
+    "--ms-tab-count": String(tabs.length),
+  } as CSSProperties;
 
   return createPortal(
     <div
@@ -90,7 +92,7 @@ export function BottomTabBar({
         <div data-ms-tabbar-track="" style={trackStyle}>
           <div
             data-ms-tab-indicator=""
-            {...(active === null ? { "data-hidden": "" } : {})}
+            {...(found < 0 ? { "data-hidden": "" } : {})}
             aria-hidden="true"
           >
             <span data-ms-tab-indicator-pill="" />

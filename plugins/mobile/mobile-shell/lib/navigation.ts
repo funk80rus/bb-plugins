@@ -1,4 +1,19 @@
 /** Click a button in bb's own nav rail by its visible label (aria-label). */
+function findRailButton(label: string): HTMLButtonElement | null {
+  const rail = document.querySelector('[data-testid="app-nav-rail"]');
+  if (!rail) return null;
+  for (const button of Array.from(rail.querySelectorAll<HTMLButtonElement>("button"))) {
+    const aria = button.getAttribute("aria-label") ?? "";
+    if (aria === label || aria.startsWith(`${label} (`) || aria.startsWith(`${label} `)) return button;
+  }
+  return null;
+}
+
+/** True when the nav rail has a button with this label (the panel's plugin is on). */
+export function hasRailButton(label: string): boolean {
+  return findRailButton(label) !== null;
+}
+
 export function clickRailButton(label: string): boolean {
   const rail = document.querySelector('[data-testid="app-nav-rail"]');
   if (!rail) return false;
