@@ -32,6 +32,10 @@
       "source": "./plugins/safety/approval-explainer"
     },
     {
+      "name": "skill-spector",
+      "source": "./plugins/safety/skill-spector"
+    },
+    {
       "name": "marketplace-links",
       "source": "./plugins/discovery/marketplace-links"
     },

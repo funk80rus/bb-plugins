@@ -28,6 +28,7 @@ Personal collection of plugins for [BB](https://getbb.app), organized by functio
 | Plugin | ID | Description | Install |
 |---|---|---|---|
 | **Approval Explainer** | `approval-explainer` | Explain what a command does, why the agent needs it, and its risk level directly inside BB approval popups. ([screenshot](./plugins/safety/approval-explainer/README.md#screenshots)) | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin approval-explainer` |
+| **SkillSpector** | `skill-spector` | Check agent skills for security risks before you install them, with NVIDIA's open-source SkillSpector scanner. ([screenshot](./plugins/safety/skill-spector/README.md#screenshots)) | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin skill-spector` |
 
 ### Discovery (`plugins/discovery/`)
 | Plugin | ID | Description | Install |

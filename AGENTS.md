@@ -9,7 +9,7 @@ This repository (`~/.bb/plugins/personal`, remote `https://github.com/funk80rus/
   - `plugins/workspace/` — core BB UI, sidebar, chat, setup (`my-bb`, `focus-hub`, `my-chat`)
   - `plugins/creative/` — visual & generative workflows (`image-canvas`)
   - `plugins/mobile/` — phone / touch adaptations (`mobile-shell`)
-  - `plugins/safety/` — approvals, security, guardrails (`approval-explainer`)
+  - `plugins/safety/` — approvals, security, guardrails (`approval-explainer`, `skill-spector`)
   - `plugins/discovery/` — marketplace, plugin authors, feeds (`marketplace-links`, `crossroads`)
 - Package naming:
   - `package.json` `"name"` MUST be `bb-plugin-<plugin-id>`.

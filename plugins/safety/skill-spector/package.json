@@ -1,0 +1,45 @@
+{
+  "name": "bb-plugin-skill-spector",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": ["bb-plugin", "skills", "security", "scanner", "skillspector"],
+  "engines": { "bb": ">=0.52", "bbPluginSdk": ">=0.6.255" },
+  "bb": {
+    "name": "SkillSpector",
+    "description": "Check agent skills for security risks before you install them, with NVIDIA's open-source SkillSpector scanner.",
+    "branding": { "icon": "./icons/shield.svg" },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "private": true,
+  "scripts": { "typecheck": "tsc --noEmit", "build": "bb plugin build" },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.5.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^13.0.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "hono": "^4.11.9",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "typescript": "^5.7.0"
+  },
+  "description": "Check agent skills for security risks before you install them, with NVIDIA's open-source SkillSpector scanner.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/funk80rus/bb-plugins.git",
+    "directory": "plugins/safety/skill-spector"
+  },
+  "bbMarketplace": {
+    "category": "security",
+    "secondaryCategories": ["utilities"],
+    "screenshots": ["./screenshots/skill-spector-settings.png"]
+  }
+}
