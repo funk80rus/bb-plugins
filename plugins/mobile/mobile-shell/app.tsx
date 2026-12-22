@@ -587,20 +587,43 @@ function MobileShell() {
     if (threadMenuCompletion) return installMobileThreadMenu();
   }, [threadMenuCompletion]);
 
-  // Detect focus in a text field (except the More sheet search) so the bottom
-  // inset collapses cleanly while typing with the iPhone keyboard open.
+  // Hide the bar the moment the user taps into a text field, before the
+  // keyboard finishes opening. Focus alone is not enough: bb and Chat focus the
+  // composer by themselves (a new session, after sending), which opens no
+  // keyboard on a phone, and the bar must stay. Once the keyboard is up,
+  // keyboardOpen takes over; if it never opens, the bar comes back.
   useEffect(() => {
     if (!tabbarEnabled) {
       setFocusInInput(false);
       return;
     }
-    const sync = () => setFocusInInput(isTextEntry(document.activeElement));
-    const onFocusOut = () => queueMicrotask(sync);
-    document.addEventListener("focusin", sync, true);
+    let lastTouch = 0;
+    let timer: number | null = null;
+    const clear = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+    };
+    const onTouch = () => { lastTouch = Date.now(); };
+    const onFocusIn = () => {
+      clear();
+      const byTouch = Date.now() - lastTouch < 700;
+      if (!byTouch || !isTextEntry(document.activeElement)) {
+        setFocusInInput(false);
+        return;
+      }
+      setFocusInInput(true);
+      timer = window.setTimeout(() => { timer = null; setFocusInInput(false); }, 1500);
+    };
+    const onFocusOut = () => queueMicrotask(() => {
+      if (!isTextEntry(document.activeElement)) { clear(); setFocusInInput(false); }
+    });
+    document.addEventListener("touchstart", onTouch, true);
+    document.addEventListener("focusin", onFocusIn, true);
     document.addEventListener("focusout", onFocusOut, true);
-    sync();
     return () => {
-      document.removeEventListener("focusin", sync, true);
+      clear();
+      document.removeEventListener("touchstart", onTouch, true);
+      document.removeEventListener("focusin", onFocusIn, true);
       document.removeEventListener("focusout", onFocusOut, true);
     };
   }, [tabbarEnabled]);
@@ -708,9 +731,19 @@ function MobileShell() {
 
   const goHome = () => {
     setPendingTab("home");
+    const from = window.location.pathname;
+    (document.activeElement as HTMLElement | null)?.blur?.();
     const clicked = clickRailButton("Home");
     closeMobileSidebar();
-    if (!clicked) navigate.toCompose();
+    if (!clicked) {
+      navigate.toCompose();
+      return;
+    }
+    // The rail button can be a no-op (for example while Chat holds the route);
+    // if nothing moved, go Home directly.
+    window.setTimeout(() => {
+      if (window.location.pathname === from && from.startsWith("/plugins/")) navigate.toCompose();
+    }, 400);
   };
 
   const goChat = () => {
