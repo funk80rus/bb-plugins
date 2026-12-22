@@ -3,6 +3,7 @@ import { useRealtime, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "../server";
 import { Filter, List, Status, useAction, useLoad } from "@/components/shared";
+import { InstalledSkillCheck } from "@/components/skill-check";
 import { SkillChanges } from "@/components/skill-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,8 @@ const TABS = [
   { value: "text", label: "Instructions" },
   { value: "versions", label: "Versions" },
 ] as const;
+const SECURITY = { value: "security", label: "Security" } as const;
+type Tab = (typeof TABS)[number]["value"] | "security";
 
 /** A skill's instructions, and for the user's own skills its saved versions. */
 export function SkillDialog({
@@ -48,7 +51,7 @@ export function SkillDialog({
   const sdk = useSdk();
   const rpc = useRpc<typeof rpcContract>();
   const { busy, run } = useAction();
-  const [tab, setTab] = useState<"text" | "versions">("text");
+  const [tab, setTab] = useState<Tab>("text");
   const [draft, setDraft] = useState<string | null>(null);
   const editable = !("id" in skill) || canSwitchSkill(skill);
   const { data, error, reload } = useLoad(
@@ -64,6 +67,9 @@ export function SkillDialog({
       });
       return { content, revision: "" };
     }, [sdk, rpc, skill, editable]),
+  );
+  const { data: scannerOn } = useLoad(
+    useCallback(() => rpc.call("scanner_on"), [rpc]),
   );
   const text = draft ?? data?.content ?? "";
   const dirty = draft !== null && draft !== data?.content;
@@ -98,9 +104,16 @@ export function SkillDialog({
         {control}
         {actions ? <div className="-ml-2 flex flex-wrap gap-1">{actions}</div> : null}
         {editable ? (
-          <Filter label="View" options={TABS} value={tab} onChange={setTab} />
+          <Filter<Tab>
+            label="View"
+            options={scannerOn ? [...TABS, SECURITY] : TABS}
+            value={tab}
+            onChange={setTab}
+          />
         ) : null}
-        {tab === "versions" ? (
+        {tab === "security" ? (
+          <InstalledSkillCheck filePath={skill.filePath} />
+        ) : tab === "versions" ? (
           <Versions
             filePath={skill.filePath}
             name={skill.name}

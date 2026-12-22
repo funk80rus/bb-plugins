@@ -14,6 +14,8 @@ import {
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { scannerUpdate, updateScanner } from "@/lib/scanner-update";
+import { SCANNER } from "@/lib/skill-scan";
 import { isMine } from "@/lib/setup";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +46,12 @@ export function InstalledPlugins({
   const [query, setQuery] = useState("");
   const { data, error, reload } = useLoad(
     useCallback(async () => (await sdk.plugins.list()).plugins, [sdk]),
+  );
+  const { data: scannerVersion, reload: reloadScanner } = useLoad(
+    useCallback(
+      async () => (data === null ? null : scannerUpdate(sdk, data)),
+      [sdk, data],
+    ),
   );
   if (data === null) {
     return (
@@ -142,6 +150,32 @@ export function InstalledPlugins({
                             {busy === `update:${plugin.id}`
                               ? "Updating…"
                               : "Update"}
+                          </Button>
+                        ) : null}
+                        {plugin.id === SCANNER && scannerVersion ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-6 px-2"
+                            disabled={busy !== null}
+                            aria-label={`Update the scanner to ${scannerVersion}`}
+                            onClick={() =>
+                              void run(
+                                "update:scanner",
+                                "Could not update the scanner",
+                                async () => {
+                                  await updateScanner(sdk);
+                                  await reloadScanner();
+                                  toast.success(
+                                    `Scanner updated to ${scannerVersion}`,
+                                  );
+                                },
+                              )
+                            }
+                          >
+                            {busy === "update:scanner"
+                              ? "Updating…"
+                              : `Update to ${scannerVersion}`}
                           </Button>
                         ) : null}
                         {PROBLEMS.has(plugin.status) ? (

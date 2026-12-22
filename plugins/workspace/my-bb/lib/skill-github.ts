@@ -378,6 +378,34 @@ export function createSkillGithub(
     return { checkout, skill, from: join(checkout.folder, path) };
   }
 
+  /** Reads one skill of a repository from a download of its own. */
+  async function withSkill<T>(
+    repo: string,
+    name: string,
+    work: (folder: string) => Promise<T>,
+  ): Promise<T> {
+    if (!REPO.test(repo)) throw new Error("This skill is not on GitHub.");
+    const folder = await download(repo, "HEAD", false);
+    try {
+      const paths = await skillPaths(folder);
+      const named = await Promise.all(
+        paths.map(async (path) => {
+          const text = await readFile(join(folder, path, "SKILL.md"), "utf8");
+          return readFrontmatter(text).name === name;
+        }),
+      );
+      const path =
+        paths.find((_, index) => named[index]) ??
+        paths.find((item) => basename(item) === name);
+      if (path === undefined) {
+        throw new Error(`${name} was not found in ${repo} on GitHub.`);
+      }
+      return await work(join(folder, path));
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
   async function review(id: string, path: string) {
     const { skill, from } = pick(id, path);
     if (skill.filePath === null) {
@@ -508,6 +536,8 @@ export function createSkillGithub(
       };
     },
     close,
+    folderOf: (id: string, path: string) => pick(id, path).from,
+    withSkill,
     review,
     install,
     check,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { UrlLink, useSdk } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { InstallFromGithub } from "@/components/github-skills";
+import { SkillCheck, useSkillCheck } from "@/components/skill-check";
 import {
   AskAgent,
   SearchInput,
@@ -188,6 +189,7 @@ function RegistryDialog({
       [sdk, source, skillId],
     ),
   );
+  const check = useSkillCheck({ kind: "registry", source, skillId });
   const files = data?.files ?? [];
   const main = files.find((file) => /(^|\/)SKILL\.md$/i.test(file.path));
   return (
@@ -205,6 +207,7 @@ function RegistryDialog({
             its instructions first.
           </DialogDescription>
         </DialogHeader>
+        {installed ? null : <SkillCheck check={check} />}
         {data === null ? (
           <Status error={error} onRetry={() => void reload()}>
             Loading instructions…
@@ -234,7 +237,8 @@ function RegistryDialog({
             View on skills.sh
           </UrlLink>
           <Button
-            disabled={installed || busy !== null}
+            variant={check.warned && !installed ? "outline" : "default"}
+            disabled={installed || busy !== null || check.running}
             onClick={() =>
               void run("install", "Could not install the skill", async () => {
                 await sdk.skills.registry.install({ registrySkillId: skill.id });
@@ -247,7 +251,9 @@ function RegistryDialog({
             {installed
               ? "Installed"
               : busy === null
-                ? "Install"
+                ? check.warned
+                  ? "Install anyway"
+                  : "Install"
                 : "Installing…"}
           </Button>
         </DialogFooter>

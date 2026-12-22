@@ -3,6 +3,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "../server";
 import { List, Status, useAction, useLoad } from "@/components/shared";
+import { SkillCheck, useSkillCheck } from "@/components/skill-check";
 import { SkillChanges } from "@/components/skill-changes";
 import { Button } from "@/components/ui/button";
 import {
@@ -255,10 +256,12 @@ function Review({
       [rpc, id, skill.path],
     ),
   );
+  const check = useSkillCheck({ kind: "github", id, path: skill.path });
   const isNew = skill.filePath === null;
   const same = data?.changes.length === 0;
   return (
     <>
+      <SkillCheck check={check} />
       {data === null ? (
         <Status error={error} onRetry={() => void reload()}>
           Comparing…
@@ -285,12 +288,14 @@ function Review({
           </Button>
         )}
         <Button
-          disabled={data === null || busy}
+          variant={check.warned ? "outline" : "default"}
+          disabled={data === null || busy || check.running}
           onClick={() =>
             onInstall(isNew ? "installed" : same ? "linked" : "updated")
           }
         >
           {isNew ? "Install" : same ? "Link" : "Update"}
+          {check.warned ? " anyway" : ""}
         </Button>
       </DialogFooter>
     </>

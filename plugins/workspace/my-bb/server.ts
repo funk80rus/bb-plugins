@@ -52,6 +52,10 @@ import {
   repoSkillSchema,
 } from "./lib/skill-github";
 import {
+  createSkillScan,
+  scanReportSchema,
+} from "./lib/skill-scan";
+import {
   createSkillStore,
   skillVersionsSchema,
   trashedSkillSchema,
@@ -294,6 +298,20 @@ export const rpcContract = defineRpcContract({
   close_github: { input: z.object({ id: z.string() }), output: okSchema },
   review_github: { input: foundSkillInput, output: reviewSchema },
   install_github: { input: foundSkillInput, output: okSchema },
+  /** A security check by the SkillSpector plugin; null when it is off. */
+  scan_skill: {
+    input: z.discriminatedUnion("kind", [
+      foundSkillInput.extend({ kind: z.literal("github") }),
+      z.object({
+        kind: z.literal("registry"),
+        source: z.string().max(300),
+        skillId: z.string().max(300),
+      }),
+      skillInput.extend({ kind: z.literal("installed") }),
+    ]),
+    output: scanReportSchema.nullable(),
+  },
+  scanner_on: { input: z.null(), output: z.boolean() },
   check_github: {
     input: z.null(),
     output: z.object({ updates: z.number(), problems: z.array(z.string()) }),
@@ -446,6 +464,7 @@ export default function plugin(bb: BbPluginApi) {
   const skillSwitch = createSkillSwitch(bb);
   const skillStore = createSkillStore(bb, skillSwitch);
   const skillGithub = createSkillGithub(bb, skillSwitch, skillStore);
+  const skillScan = createSkillScan(bb);
   const skillAuto = createSkillAuto(skillSwitch, skillStore);
   const readChanges = async () =>
     (await bb.storage.kv.get<Change[]>("changes")) ?? [];
@@ -812,6 +831,17 @@ export default function plugin(bb: BbPluginApi) {
     review_github: ({ id, path }) => skillGithub.review(id, path),
     install_github: ({ id, path }) =>
       change(() => skillGithub.install(id, path)),
+    scanner_on: () => skillScan.scannerOn(),
+    scan_skill: async (input) => {
+      if (!(await skillScan.scannerOn())) return null;
+      if (input.kind === "github") {
+        return skillScan.scan(skillGithub.folderOf(input.id, input.path));
+      }
+      if (input.kind === "registry") {
+        return skillGithub.withSkill(input.source, input.skillId, skillScan.scan);
+      }
+      return skillScan.scan((await skillSwitch.find(input.filePath)).folder);
+    },
     check_github: () => checkGithub(),
     github_repos: () => skillGithub.repos(),
     set_skill_auto: ({ filePath, auto }) =>

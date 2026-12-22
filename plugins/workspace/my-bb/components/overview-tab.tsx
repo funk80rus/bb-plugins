@@ -34,6 +34,7 @@ import {
 } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { isMine, isOwnSkill } from "@/lib/setup";
+import { scannerUpdate } from "@/lib/scanner-update";
 import { GATEWAY, listSchema } from "@/components/mcp-connections";
 import { AUTOMATIONS, overviewSchema } from "@/components/automations";
 
@@ -119,9 +120,10 @@ export function OverviewTab({
           ),
         ]);
       const mine = plugins.plugins.filter(isMine);
-      const updates = plugins.plugins.filter(
-        (plugin) => plugin.updateState.outcome === "update-available",
-      ).length;
+      const updates =
+        plugins.plugins.filter(
+          (plugin) => plugin.updateState.outcome === "update-available",
+        ).length + ((await scannerUpdate(sdk, plugins.plugins)) ? 1 : 0);
       const pluginList: PluginSummary[] = plugins.plugins
         .filter((p) => p.enabled)
         .map((p) => ({

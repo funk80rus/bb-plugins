@@ -60,6 +60,10 @@ Sidebar page with your whole bb setup.
   per repository, an Update button, and the repository's other skills under
   "Not installed". Check for updates (manual only) downloads only folder
   listings to find updates and new skills.
+- `lib/skill-scan.ts`: while the [SkillSpector](../../safety/skill-spector) plugin
+  is on, skills are checked before an install or update and in the skill
+  dialog's Security tab, and scanner updates show in Installed plugins. Without
+  that plugin nothing about checks shows.
 - `lib/skill-auto.ts`: the skill dialog's "Agents use it on their own" switch.
   Off writes `disable-model-invocation: true` to SKILL.md (Claude Code) and
   `policy.allow_implicit_invocation: false` to agents/openai.yaml (Codex),
