@@ -64,6 +64,9 @@ Sidebar page with your whole bb setup.
   is on, skills are checked before an install or update and in the skill
   dialog's Security tab, and scanner updates show in Installed plugins. Without
   that plugin nothing about checks shows.
+- `lib/subagent-models.ts`, `components/subagents.tsx`: Agents → Subagents, the
+  list of the [Subagent models](../subagent-models) plugin. Without that plugin
+  the page is not in the sidebar.
 - `lib/skill-auto.ts`: the skill dialog's "Agents use it on their own" switch.
   Off writes `disable-model-invocation: true` to SKILL.md (Claude Code) and
   `policy.allow_implicit_invocation: false` to agents/openai.yaml (Codex),

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { scannerUpdate, updateScanner } from "@/lib/scanner-update";
 import { SCANNER } from "@/lib/skill-scan";
+import { PLUGINS_CHANGED } from "@/lib/subagent-models";
 import { isMine } from "@/lib/setup";
 import { cn } from "@/lib/utils";
 
@@ -201,6 +202,7 @@ export function InstalledPlugins({
                                     ? sdk.plugins.enable(target)
                                     : sdk.plugins.disable(target));
                                 } finally {
+                                  window.dispatchEvent(new Event(PLUGINS_CHANGED));
                                   await reload();
                                 }
                               },

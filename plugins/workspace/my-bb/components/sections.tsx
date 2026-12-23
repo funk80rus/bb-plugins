@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, type ReactNode } from "react";
+import { useBbNavigate, useSdk } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { BbLogo } from "@/components/bb-logo";
+import { useLoad } from "@/components/shared";
+import { PLUGINS_CHANGED, subagentModelsOn } from "@/lib/subagent-models";
 import { cn } from "@/lib/utils";
 
 export type SectionPath =
@@ -12,6 +14,7 @@ export type SectionPath =
   | "skills/browse"
   | "skills/mine"
   | "agents"
+  | "agents/subagents"
   | "mcp"
   | "automations"
   | "providers"
@@ -32,6 +35,7 @@ export const SECTION_ICONS: Record<SectionPath, string> = {
   "skills/mine": "Zap",
   "skills/browse": "Search",
   agents: "Bot",
+  "agents/subagents": "Bot",
   providers: "SlidersHorizontal",
   mcp: "Cloud",
   automations: "Repeat",
@@ -64,6 +68,7 @@ const GROUPS: { title: string; icon: string; items: Item[] | SectionPath }[] = [
     icon: SECTION_ICONS.agents,
     items: [
       { path: "agents", label: "Roles & teams" },
+      { path: "agents/subagents", label: "Subagents" },
       { path: "providers", label: "Providers" },
     ],
   },
@@ -151,10 +156,24 @@ function Row({
 export function SectionSidebar({ subPath }: { subPath: string }) {
   const open = useOpenSection();
   const active = currentSection(subPath).path;
+  const sdk = useSdk();
+  const { data: subagents, reload } = useLoad(
+    useCallback(() => subagentModelsOn(sdk), [sdk]),
+  );
+  useEffect(() => {
+    const check = () => void reload();
+    window.addEventListener(PLUGINS_CHANGED, check);
+    return () => window.removeEventListener(PLUGINS_CHANGED, check);
+  }, [reload]);
   return (
     <nav aria-label="My BB" className="h-full overflow-y-auto px-2 pb-2.5">
       {GROUPS.map(({ title, icon, items }) => {
-        const pages = typeof items === "string" ? [] : items;
+        const pages =
+          typeof items === "string"
+            ? []
+            : items.filter(
+                ({ path }) => path !== "agents/subagents" || subagents === true,
+              );
         const first = typeof items === "string" ? items : items[0]!.path;
         return (
           <div key={title} className="mt-1 space-y-0.5">

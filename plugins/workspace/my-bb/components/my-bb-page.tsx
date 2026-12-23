@@ -13,6 +13,7 @@ import { MyPlugins } from "@/components/my-plugins";
 import { MySkills } from "@/components/my-skills";
 import { OverviewTab } from "@/components/overview-tab";
 import { Providers } from "@/components/providers";
+import { Subagents } from "@/components/subagents";
 import {
   currentSection,
   rememberSection,
@@ -39,6 +40,7 @@ export function MyBbPage({ subPath }: { subPath: string }) {
     if (active === "plugins/mine") return <MyPlugins />;
     if (active === "skills/browse") return <BrowseSkills />;
     if (active === "agents") return <Agents />;
+    if (active === "agents/subagents") return <Subagents />;
     if (active === "mcp") return <McpConnections />;
     if (active === "automations") return <Automations />;
     if (active === "providers") return <Providers />;
@@ -72,7 +74,7 @@ export function MyBbPage({ subPath }: { subPath: string }) {
         className={cn(
           "mx-auto box-border w-full px-4 pb-[calc(var(--ms-tabbar-clearance,0px)+env(safe-area-inset-bottom,0px)+2rem)] pt-4 md:px-5 md:pb-6",
           active === "overview" ||
-            active === "agents" ||
+            active.startsWith("agents") ||
             active === "plugins/mine" ||
             active === "mcp" ||
             active === "automations" ||
