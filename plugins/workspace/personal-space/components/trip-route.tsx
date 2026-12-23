@@ -9,6 +9,7 @@
 </module>
 */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { decodeLine, type RoadMap } from "../lib/road-map.ts";
 import type { RouteStop } from "../lib/trip-timeline.ts";
 
 const GLYPH: Record<RouteStop["kind"], string> = { origin: "🏠", stay: "🛏", visit: "⛷", return: "🏁" };
@@ -72,12 +73,12 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function zoomAt(view: View, px: number, py: number, factor: number): View {
-  const scale = clamp(view.scale * factor, 0.75, 60);
+  const scale = clamp(view.scale * factor, 0.75, 320);
   const ratio = scale / view.scale;
   return { scale, tx: px - (px - view.tx) * ratio, ty: py - (py - view.ty) * ratio };
 }
 
-function focusView(pins: Pin[]): View {
+function focusView(pins: Pin[], detailed: boolean): View {
   const core = pins.some((pin) => !pin.originLike) ? pins.filter((pin) => !pin.originLike) : pins;
   const xs = core.map((pin) => pin.x);
   const ys = core.map((pin) => pin.y);
@@ -85,18 +86,35 @@ function focusView(pins: Pin[]): View {
   const maxX = Math.max(...xs);
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
-  const scale = clamp(Math.min((W * 0.62) / Math.max(maxX - minX, 1), (H * 0.62) / Math.max(maxY - minY, 1)), 1, 13);
+  const fraction = detailed ? 0.49 : 0.62;
+  const scale = clamp(Math.min((W * fraction) / Math.max(maxX - minX, 1), (H * fraction) / Math.max(maxY - minY, 1)), 1, detailed ? 110 : 13);
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
-  return { scale, tx: W / 2 - cx * scale, ty: H / 2 - cy * scale };
+  return { scale, tx: W / 2 - cx * scale, ty: H / 2 - cy * scale + (detailed ? 40 : 0) };
 }
 
-function TripMap({ stops }: { stops: RouteStop[] }) {
+type MapProps = { stops: RouteStop[]; road?: RoadMap | null };
+
+function linePath(encoded: string) {
+  return "M" + decodeLine(encoded).map(point => {
+    const { x, y } = project(point);
+    return x.toFixed(4) + "," + y.toFixed(4);
+  }).join(" ");
+}
+
+function TripMap({ stops, road }: MapProps) {
+  const layers = useMemo(() => road && ({
+    route: linePath(road.route),
+    roads: road.roads.map(linePath).join(""),
+    rivers: road.rivers.map(linePath).join(""),
+  }), [road]);
   const pins = useMemo<Pin[]>(() => {
     const list: Pin[] = [];
     const index = new Map<string, Pin>();
     for (const stop of stops) {
-      const coords = coordsFromUrl(stop.url);
+      const access = road?.access[stop.key];
+      const url = access ? "https://www.google.com/maps/search/?api=1&query=" + access.join(",") : stop.url;
+      const coords = coordsFromUrl(url);
       if (!coords) continue;
       const point = project(coords);
       const name = stop.name.split(",")[0]!.trim();
@@ -104,7 +122,7 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
       const originLike = stop.kind === "origin" || stop.kind === "return";
       let pin = index.get(key);
       if (!pin) {
-        pin = { key, name, url: stop.url, from: stop.from, to: stop.to, x: point.x, y: point.y, dates: [], originLike };
+        pin = { key, name, url, from: stop.from, to: stop.to, x: point.x, y: point.y, dates: [], originLike };
         index.set(key, pin);
         list.push(pin);
       }
@@ -113,9 +131,9 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
       if (!pin.url) pin.url = stop.url;
     }
     return list;
-  }, [stops]);
+  }, [stops, road]);
 
-  const initial = useMemo(() => focusView(pins), [pins]);
+  const initial = useMemo(() => focusView(pins, !!road), [pins, road]);
   const [view, setView] = useState<View>(initial);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const viewRef = useRef(view);
@@ -124,12 +142,13 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
   const movedRef = useRef(false);
 
   const routePath = useMemo(() => {
+    if (layers) return layers.route;
     const coords = stops.map((stop) => coordsFromUrl(stop.url)).filter((value): value is LatLng => value !== null);
     return coords.map((point, index) => {
       const p = project(point);
       return `${index === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
     }).join(" ");
-  }, [stops]);
+  }, [stops, layers]);
 
   useEffect(() => {
     const el = svgRef.current;
@@ -151,6 +170,9 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
   };
 
   const showLabels = view.scale >= 5;
+  const km = [1, 2, 5, 10, 20, 50, 100, 200].find(n => n * S * view.scale / 111 >= 56) ?? 200;
+  const labels: { x: number; y: number; width: number }[] = [];
+  const bar = km * S * view.scale / 111;
 
   return (
     <div>
@@ -159,14 +181,14 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
           className="block h-auto w-full touch-none select-none text-foreground"
-          role="img"
+          role="group"
           aria-label="Карта маршрута поездки"
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             const point = toBase(event);
             movedRef.current = false;
             dragRef.current = { id: event.pointerId, startX: point.x, startY: point.y, tx: viewRef.current.tx, ty: viewRef.current.ty, moved: false };
-            event.currentTarget.setPointerCapture(event.pointerId);
+            if (!(event.target as Element).closest("a, .cursor-pointer")) event.currentTarget.setPointerCapture(event.pointerId);
           }}
           onPointerMove={(event) => {
             const drag = dragRef.current;
@@ -192,31 +214,73 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
             }
           }}
         >
+          {road && <rect width={W} height={H} fill={view.scale >= 10 ? "#182631" : "#101620"} />}
           <defs>
+            <pattern id="surveyGrid" width="64" height="64" patternUnits="userSpaceOnUse">
+              <path d="M64 0H0V64" fill="none" stroke="#799bb7" opacity=".12" />
+              <circle r="2" fill="#799bb7" opacity=".3" />
+            </pattern>
             <linearGradient id="tripRouteGrad" x1="0" y1="1" x2="0" y2="0">
               <stop offset="0%" stopColor="#ffd166" />
               <stop offset="55%" stopColor="#f6a43c" />
               <stop offset="100%" stopColor="#ef7d3a" />
             </linearGradient>
           </defs>
+          {road && <rect width={W} height={H} fill="url(#surveyGrid)" />}
           <g transform={`translate(${view.tx} ${view.ty}) scale(${view.scale})`}>
-            <path d={POLAND_PATH} style={{ fill: "color-mix(in srgb, currentColor 5%, transparent)", stroke: "color-mix(in srgb, currentColor 20%, transparent)" }} strokeWidth={1.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            {(!road || view.scale < 10) && <path d={POLAND_PATH} style={road ? { fill: "#263c46", fillOpacity: .4, stroke: "#56717c" } : { fill: "color-mix(in srgb, currentColor 5%, transparent)", stroke: "color-mix(in srgb, currentColor 20%, transparent)" }} strokeWidth={1.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+            {layers && view.scale > 10 && <>
+              <path d={layers.rivers} fill="none" stroke="#377499" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
+              <path d={layers.roads} fill="none" stroke="#41515e" strokeWidth={1.15} vectorEffect="non-scaling-stroke" />
+            </>}
             {routePath && (
               <>
                 <path d={routePath} fill="none" stroke="#f6a43c" strokeOpacity={0.16} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                <path d={routePath} fill="none" stroke="url(#tripRouteGrad)" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                <path d={routePath} fill="none" stroke={road ? "#ffb552" : "url(#tripRouteGrad)"} strokeWidth={road ? 3 : 2.4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               </>
             )}
           </g>
-          {pins.map((pin) => {
+          {road && <g fill="#ccdae4" fontSize="14" fontWeight="500">
+            <path d={`M22 432v6h${bar}v-6`} stroke="#ccdae4" fill="none" strokeWidth="2" />
+            <text x="22" y="426">{km} км</text>
+            <text x={W - 20} y="438" textAnchor="end">≈ {road.km} км · туда и обратно</text>
+          </g>}
+          {pins.map((pin, index) => {
             const sx = view.tx + pin.x * view.scale;
             const sy = view.ty + pin.y * view.scale;
             if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) return null;
+            const close = (other: Pin) => Math.hypot(pin.x - other.x, pin.y - other.y) * view.scale < 28;
+            if (road && !showLabels && pins.slice(0, index).some(close)) return null;
+            const group = road && !showLabels ? pins.filter(close) : [];
             const alignRight = sx > W - 190;
             const labelX = alignRight ? sx - 9 : sx + 9;
             const anchor = alignRight ? "end" : "start";
             const sub = pin.dates.join(" · ");
-            const body = (
+
+            const label = pin.name.replace(/^Hotel & Spa /, "").replaceAll('"', "");
+            const width = Math.min(290, Math.max(130, label.length * 9, sub.length * 8) + 32);
+            const left = sx + width + 30 > W;
+            const lx = left ? -width - 22 : 22;
+            const ly = clamp(!pin.originLike && sy < H / 2 ? (left ? -83 : 22) : -29, 8 - sy, H - sy - 67);
+            const labelY = [ly, -85, 24, 90, -150].find(offset => {
+              const x = sx + lx, y = sy + offset;
+              return y >= 5 && y <= H - 64 && !labels.some(box =>
+                box.x < x + width + 6 && box.x + box.width + 6 > x && Math.abs(box.y - y) < 64);
+            });
+            const visible = road && (showLabels || pin.originLike) && labelY !== undefined;
+            if (visible) labels.push({ x: sx + lx, y: sy + labelY, width });
+            const body = road ? (
+              <g transform={`translate(${sx} ${sy})`}>
+                <circle r="19" fill="#ffb552" opacity=".19" />
+                <circle r="12" fill="#ffbc62" stroke="#101620" strokeWidth="3" />
+                <text textAnchor="middle" y="5" fill="#111923" fontSize="14" fontWeight="750">{index + 1}</text>
+                {visible && <g transform={`translate(${lx} ${labelY})`}>
+                  <rect width={width} height="58" rx="12" fill="#101720" fillOpacity=".97" stroke="#536271" />
+                  <text x="15" y="24" fill="#f3f6fa" fontWeight="600" fontSize="16">{label.length > 27 ? label.slice(0, 26) + "…" : label}</text>
+                  <text x="15" y="44" fill="#b9c9d6" fontSize="14">{sub}</text>
+                </g>}
+              </g>
+            ) : (
               <>
                 <circle cx={sx} cy={sy} r={showLabels ? 8 : 5} fill="#f6a43c" opacity={0.22} />
                 <circle cx={sx} cy={sy} r={showLabels ? 4 : 3.2} fill="#fff" stroke="#12141a" strokeWidth={1.4} />
@@ -233,6 +297,13 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
                   </>
                 )}
               </>
+            );
+            if (group.length > 1) return (
+              <g key={pin.key} className="cursor-pointer" onClick={() => setView(initial)}>
+                <title>Приблизить остановки</title>
+                <circle cx={sx} cy={sy} r={13} fill="#ffbc62" stroke="#101620" strokeWidth="3" />
+                <text x={sx} y={sy + 5} textAnchor="middle" fill="#101620" fontSize="14" fontWeight="700">{group.length}</text>
+              </g>
             );
             return pin.url ? (
               <a key={pin.key} href={pin.url} target="_blank" rel="noreferrer" className="cursor-pointer">
@@ -252,6 +323,9 @@ function TripMap({ stops }: { stops: RouteStop[] }) {
           <button type="button" onClick={() => setView(initial)} className="pointer-events-auto rounded-md border border-border bg-background/85 px-2 text-xs text-muted-foreground backdrop-blur hover:bg-accent hover:text-foreground">К месту</button>
         </div>
       </div>
+      {road && <div className="mt-1 text-right text-xs text-muted-foreground">
+        OSRM · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+      </div>}
       <div className="mt-3 flex flex-wrap gap-2">
         {pins.map((pin) => {
           const sub = pin.dates.join(" · ");
@@ -319,10 +393,10 @@ function SimpleRoute({ stops }: { stops: RouteStop[] }) {
   );
 }
 
-export function TripRoute({ stops }: { stops: RouteStop[] }) {
+export function TripRoute({ stops, road }: MapProps) {
   if (stops.length === 0) {
     return <p className="text-sm text-muted-foreground">Маршрут появится, когда в поездке будут места.</p>;
   }
-  if (stops.every((stop) => coordsFromUrl(stop.url) !== null)) return <TripMap stops={stops} />;
+  if (stops.every((stop) => coordsFromUrl(stop.url) !== null)) return <TripMap key={road ? "road" : "plan"} stops={stops} road={road} />;
   return <SimpleRoute stops={stops} />;
 }

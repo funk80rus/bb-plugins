@@ -17,3 +17,7 @@ Develop: `npm install --include=dev`, `npx tsc --noEmit`, `GRACE_LOG_PATH=$PWD/l
 ![Calendar block with a trip band](./screenshots/personal-calendar.png)
 
 ![Trip card with route, timeline and the trip's mini chat](./screenshots/personal-trip.png)
+
+![Offline road map with example stops](./screenshots/road-map.png)
+
+Enable `roadMap` to display an imported offline driving route. The `trip_road_set` RPC accepts a trip ID and a map with total distance in km, an OSRM route, local roads and rivers (encoded polylines, precision 5), and optional access coordinates by stop key in the access object. Use [OpenStreetMap](https://www.openstreetmap.org/copyright) layers. The plugin stores the map locally and falls back to the schematic when stops change. It does not recalculate routes or track traffic.

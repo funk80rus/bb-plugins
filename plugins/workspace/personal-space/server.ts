@@ -27,6 +27,9 @@ import { buildRoute, buildTimeline } from "./lib/trip-timeline.ts";
 
 const run = promisify(execFile);
 const GATEWAY = "bb--mcp-gateway";
+import { roadMapSchema, decodeLine, type RoadMap } from "./lib/road-map.ts";
+
+type SavedMap = { stops: string; map: RoadMap };
 const CHANGED = "personal-changed";
 const CALL_TIMEOUT_MS = 20_000;
 const PAGE_BUDGET_MS = 6_000;
@@ -36,6 +39,7 @@ const json = z.any();
 
 export const rpcContract = defineRpcContract({
   trips_list: { input: z.null(), output: z.object({ trips: z.array(json) }) },
+  trip_road_set: { input: z.object({ id: z.string(), map: roadMapSchema }), output: z.boolean() },
   trip_get: { input: z.object({ id: z.string() }), output: json },
   trip_create: {
     input: z.object({ title: z.string().trim().min(1).max(120), startDate: isoDate, endDate: isoDate, currency: z.string().regex(/^[A-Z]{3}$/).optional() }),
@@ -70,6 +74,7 @@ function bbBinary(): string {
 
 export default async function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define({
+    roadMap: { type: "boolean", label: "Карта поездки по дорогам", default: false },
     projectId: { type: "string", label: "Project for trip chats", description: "Trip chats and the calendar service thread live in this project, hidden.", default: "proj_personal" },
     providerId: { type: "string", label: "Default provider for trip chats", default: "acp-opencode" },
     model: { type: "string", label: "Default model for trip chats", default: "opencode-go/deepseek-v4.1-flash" },
@@ -260,6 +265,14 @@ export default async function plugin(bb: BbPluginApi) {
     async trips_list() {
       return { trips: (await store.list()).map(summary) };
     },
+    async trip_road_set({ id, map }) {
+      const trip = await store.get(id);
+      if (!trip) throw new Error("Unknown trip");
+      for (const line of [map.route, ...map.roads, ...map.rivers]) decodeLine(line);
+      await bb.storage.kv.set("road:" + id, { stops: JSON.stringify(buildRoute(trip)), map });
+      changed();
+      return true;
+    },
     async trip_get({ id }) {
       const trip = await store.get(id);
       if (!trip) throw new Error("This trip no longer exists.");
@@ -271,7 +284,10 @@ export default async function plugin(bb: BbPluginApi) {
       } catch (error) {
         calendarError = error instanceof Error ? error.message : String(error);
       }
-      return { trip, timeline: buildTimeline(trip), route: buildRoute(trip), budget: summarizeBudget(trip), events, calendarError };
+      const route = buildRoute(trip);
+      const saved = (await settings.get()).roadMap ? await bb.storage.kv.get<SavedMap>("road:" + id) : null;
+      const road = saved?.stops === JSON.stringify(route) ? saved.map : null;
+      return { trip, timeline: buildTimeline(trip), route, road, budget: summarizeBudget(trip), events, calendarError };
     },
     async trip_create(input) {
       const result = await store.create(input);
@@ -288,7 +304,7 @@ export default async function plugin(bb: BbPluginApi) {
           bb.log.warn(`could not archive trip chat: ${String(error)}`);
         }
       }
-      if (removed) changed();
+      if (removed) { await bb.storage.kv.delete("road:" + id); changed(); }
       return { removed };
     },
     async trip_chat_thread({ id }) {

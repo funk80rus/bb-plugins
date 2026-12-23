@@ -25,6 +25,7 @@ type TripData = {
   trip: Trip;
   timeline: TimelineDay[];
   route: RouteStop[];
+  road: import("../lib/road-map").RoadMap | null;
   budget: BudgetSummary;
   events: Record<string, CalEvent[]> | null;
   calendarError: string | null;
@@ -131,7 +132,7 @@ export function TripView({ tripId }: { tripId: string }) {
       )}
 
       <Section title="Маршрут">
-        <TripRoute stops={route} />
+        <TripRoute key={trip.id} stops={route} road={data.road} />
       </Section>
 
       <Section title="По дням">
