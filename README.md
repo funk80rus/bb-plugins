@@ -11,6 +11,7 @@ Personal collection of plugins for [BB](https://getbb.app), organized by functio
 | **Focus Hub** | `focus-hub` | Organize BB threads into Focus, Projects, and History tabs with auto-archive, quick completion, custom icons, and an inline usage bar. ([screenshot](./plugins/workspace/focus-hub/README.md#screenshots)) | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin focus-hub` |
 | **Chat** | `my-chat` | Keep quick talks and research in a dedicated Chat sidebar section with a Canvas tab and a custom New thread greeting. ([screenshot](./plugins/workspace/my-chat/README.md#screenshots)) | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin my-chat` |
 | **Personal** | `personal-space` | Experimental Personal section: a read-only Google Calendar month view and trip cards with a fun route, day-by-day timeline, budget and a private chat per trip that records what you tell it. ([screenshot](./plugins/workspace/personal-space/README.md#screenshots)) | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin personal-space` |
+| **Subagent models** | `subagent-models` | Choose which models from your providers agents may use for subagents; bb rejects any other model. Edited in My BB. ([screenshot](./plugins/workspace/subagent-models/README.md#screenshots)) | `bb plugin install git:https://github.com/funk80rus/bb-plugins.git@main --plugin subagent-models` |
 
 ### Creative (`plugins/creative/`)
 | Plugin | ID | Description | Install |

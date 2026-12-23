@@ -6,7 +6,7 @@ This repository (`~/.bb/plugins/personal`, remote `https://github.com/funk80rus/
 
 - All personal BB plugins live under `plugins/<group>/<plugin-id>/`.
 - Subgroups:
-  - `plugins/workspace/` — core BB UI, sidebar, chat, setup (`my-bb`, `focus-hub`, `my-chat`)
+  - `plugins/workspace/` — core BB UI, sidebar, chat, setup (`my-bb`, `focus-hub`, `my-chat`, `subagent-models`)
   - `plugins/creative/` — visual & generative workflows (`image-canvas`)
   - `plugins/mobile/` — phone / touch adaptations (`mobile-shell`)
   - `plugins/safety/` — approvals, security, guardrails (`approval-explainer`, `skill-spector`)

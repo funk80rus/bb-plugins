@@ -1,0 +1,59 @@
+{
+  "name": "bb-plugin-subagent-models",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin",
+    "subagents",
+    "models",
+    "guardrails",
+    "agents"
+  ],
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Subagent models",
+    "description": "Choose which models from your providers agents may use for subagents. bb rejects any other model.",
+    "branding": {
+      "icon": "./icons/subagents.svg"
+    },
+    "server": "./server.ts"
+  },
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "build": "bb plugin build"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^13.0.3",
+    "cron-parser": "^5.11.0",
+    "hono": "^4.11.9",
+    "typescript": "^5.7.0"
+  },
+  "description": "Choose which models from your providers agents may use for subagents. bb rejects any other model.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/funk80rus/bb-plugins.git",
+    "directory": "plugins/workspace/subagent-models"
+  },
+  "bbMarketplace": {
+    "category": "agents-and-providers",
+    "secondaryCategories": [
+      "utilities"
+    ],
+    "screenshots": [
+      "./screenshots/subagent-models.jpg"
+    ]
+  }
+}
