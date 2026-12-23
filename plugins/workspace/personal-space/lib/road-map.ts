@@ -1,3 +1,15 @@
+/**
+<module id="travel.road_map" domain="dom.travel" layer="layer.data" tech="tech.node_stdlib">
+  <purpose>Describe and decode the offline road map saved for a trip, so the route picture can draw real roads and rivers without a map service.</purpose>
+  <context>Lines use Google's encoded polyline format with precision 5, one string per feature.</context>
+  <requirements refs="spec.trip.route_viz"/>
+  <map>
+    <entry name="roadMapSchema" kind="const">Shape of a saved road map.</entry>
+    <entry name="RoadMap" kind="class">Parsed road map.</entry>
+    <entry name="decodeLine" kind="func">Points of one encoded line; throws when it is cut off.</entry>
+  </map>
+</module>
+*/
 import { z } from "zod";
 
 // Offline layers use Google encoded polyline precision 5, one string per feature.

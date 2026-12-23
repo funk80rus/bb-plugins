@@ -9,6 +9,7 @@ import { tatryStore } from "./trip-fixtures.ts";
 function fakeThreads() {
   const created: Parameters<ThreadsPort["create"]>[0][] = [];
   const alive = new Set<string>();
+  const retired: string[] = [];
   const port: ThreadsPort = {
     async create(input) {
       created.push(input);
@@ -19,8 +20,11 @@ function fakeThreads() {
     async exists(threadId) {
       return alive.has(threadId);
     },
+    async retire(threadId) {
+      retired.push(threadId);
+    },
   };
-  return { port, created, alive };
+  return { port, created, alive, retired };
 }
 
 const CONFIG = { projectId: "proj_test", providerId: "acp-opencode", model: "opencode-go/deepseek-v4.1-flash" };
@@ -62,4 +66,28 @@ test("a deleted chat thread is replaced and the old binding dropped", async () =
   const evidence = records(start, { invariant: "inv.travel.trip_chat.single" });
   printRecords(evidence, "REPLACED CHAT EVIDENCE");
   assert.equal(evidence.at(-1)!.value, 1);
+});
+
+test("switching to another provider replaces the chat once and moves the binding", async () => {
+  const { store, tatryId } = await tatryStore();
+  const threads = fakeThreads();
+  const first = await ensureTripChat(store, tatryId, threads.port, CONFIG);
+  const picked = { projectId: "proj_test", providerId: "codex", model: "some-model", reasoningLevel: "low" };
+  const start = lastSeq();
+  const second = await ensureTripChat(store, tatryId, threads.port, picked, first.threadId);
+  assert.equal(second.created, true);
+  assert.notEqual(second.threadId, first.threadId);
+  assert.deepEqual(threads.retired, [first.threadId]);
+  const created = threads.created[1]!;
+  assert.deepEqual([created.providerId, created.model, created.reasoningLevel, created.visibility], ["codex", "some-model", "low", "hidden"]);
+  assert.ok(created.instructions.includes(first.threadId), "the new agent knows where the earlier chat is");
+  assert.equal((await runTripCommand(["show"], first.threadId, store)).exitCode, 1, "the old chat can no longer change the trip");
+  assert.equal((await runTripCommand(["show"], second.threadId, store)).exitCode, 0);
+
+  // A second window that still shows the old chat must not replace the new one.
+  const late = await ensureTripChat(store, tatryId, threads.port, picked, first.threadId);
+  assert.deepEqual(late, { threadId: second.threadId, created: false });
+  assert.equal(threads.created.length, 2);
+  const evidence = records(start, { invariant: "inv.travel.trip_chat.single" });
+  assert.ok(evidence.every((record) => record.value === 1));
 });

@@ -12,7 +12,7 @@ An experimental **Personal** section for bb: your calendar and your trips next t
 `bb plugin config personal-space set <key> <value>` or My BB → Interface → Plugins:
 
 - `projectId` — project for trip chats and the calendar service thread (default `proj_personal`).
-- `providerId`, `model` — default agent for new trip chats (default `acp-opencode`, `opencode-go/deepseek-v4.1-flash`); switch the model in any chat.
+- `providerId`, `model` — default agent for new trip chats (default `acp-opencode`, `opencode-go/deepseek-v4.1-flash`); switch the model in any chat. A model of another agent moves the panel to a fresh chat of the same trip and archives the old one.
 - `timeZone` — time zone of the calendar view (default `Europe/Warsaw`).
 
 Turn the whole section off with `bb plugin disable personal-space`.

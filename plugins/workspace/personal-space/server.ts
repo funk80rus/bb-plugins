@@ -46,8 +46,18 @@ export const rpcContract = defineRpcContract({
     output: z.object({ ok: z.boolean(), id: z.string().nullable(), errors: z.array(z.string()) }),
   },
   trip_delete: { input: z.object({ id: z.string() }), output: z.object({ removed: z.boolean() }) },
-  trip_chat_thread: { input: z.object({ id: z.string() }), output: z.object({ threadId: z.string().nullable() }) },
-  trip_chat_start: { input: z.object({ id: z.string(), text: z.string().trim().min(1).max(8000) }), output: z.object({ threadId: z.string() }) },
+  trip_chat_thread: { input: z.object({ id: z.string() }), output: z.object({ threadId: z.string().nullable(), providerId: z.string().nullable(), defaults: z.object({ projectId: z.string(), providerId: z.string(), model: z.string() }) }) },
+  trip_chat_start: { 
+    input: z.object({
+      id: z.string(),
+      text: z.string().trim().min(1).max(8000),
+      /** What the user picked; the configured default when absent. */
+      choice: z.object({ providerId: z.string().min(1).max(200), model: z.string().min(1).max(300), reasoningLevel: z.string().min(1).max(50).optional() }).optional(),
+      /** The chat the user switched away from; it is archived once the new one exists. */
+      replaceThreadId: z.string().nullable().optional(),
+    }),
+    output: z.object({ threadId: z.string(), providerId: z.string().nullable() }),
+  },
   calendar_window: { input: z.object({ from: isoDate, to: isoDate }), output: json },
   calendar_select: { input: z.object({ ids: z.array(z.string()).nullable() }), output: z.object({ ok: z.boolean() }) },
 });
@@ -93,6 +103,27 @@ export default async function plugin(bb: BbPluginApi) {
     }
   }
 
+  async function threadProvider(threadId: string): Promise<string | null> {
+    try {
+      return ((await bb.sdk.threads.get({ threadId })) as { providerId?: string }).providerId ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function retireThread(threadId: string): Promise<void> {
+    try {
+      await bb.sdk.threads.stop({ threadId });
+    } catch {
+      // Nothing was running.
+    }
+    try {
+      await bb.sdk.threads.archive({ threadId });
+    } catch (error) {
+      bb.log.warn(`could not archive trip chat: ${String(error)}`);
+    }
+  }
+
   function personalEnvironment() {
     return { type: "host" as const, workspace: { type: "personal" as const } };
   }
@@ -115,6 +146,7 @@ export default async function plugin(bb: BbPluginApi) {
           projectId: input.projectId,
           providerId: input.providerId,
           model: input.model,
+          ...(input.reasoningLevel ? { reasoningLevel: input.reasoningLevel } : {}),
           title: input.title,
           visibility: input.visibility,
           environment: personalEnvironment(),
@@ -127,6 +159,7 @@ export default async function plugin(bb: BbPluginApi) {
         return reportThread((spawned as { id: string }).id);
       },
       exists: threadExists,
+      retire: retireThread,
     };
   }
 
@@ -298,11 +331,7 @@ export default async function plugin(bb: BbPluginApi) {
       const trip = await store.get(id);
       const removed = await store.remove(id);
       if (trip?.chatThreadId && (await threadExists(trip.chatThreadId))) {
-        try {
-          await bb.sdk.threads.archive({ threadId: trip.chatThreadId });
-        } catch (error) {
-          bb.log.warn(`could not archive trip chat: ${String(error)}`);
-        }
+        await retireThread(trip.chatThreadId);
       }
       if (removed) { await bb.storage.kv.delete("road:" + id); changed(); }
       return { removed };
@@ -310,14 +339,17 @@ export default async function plugin(bb: BbPluginApi) {
     async trip_chat_thread({ id }) {
       const trip = await store.get(id);
       const threadId = trip?.chatThreadId ?? null;
-      return { threadId: threadId && (await threadExists(threadId)) ? threadId : null };
-    },
-    async trip_chat_start({ id, text }) {
       const { projectId, providerId, model } = await settings.get();
-      const result = await ensureTripChat(store, id, threadsPort(text), { projectId, providerId, model });
+      const defaults = { projectId, providerId, model };
+      if (!threadId || !(await threadExists(threadId))) return { threadId: null, providerId: null, defaults };
+      return { threadId, providerId: await threadProvider(threadId), defaults };
+    },
+    async trip_chat_start({ id, text, choice, replaceThreadId }) {
+      const { projectId, providerId, model } = await settings.get();
+      const result = await ensureTripChat(store, id, threadsPort(text), { projectId, ...(choice ?? { providerId, model }) }, replaceThreadId ?? null);
       if (!result.created) await bb.sdk.threads.send({ threadId: result.threadId, input: [{ type: "text", text }] } as unknown as Parameters<typeof bb.sdk.threads.send>[0]);
       changed();
-      return { threadId: result.threadId };
+      return { threadId: result.threadId, providerId: await threadProvider(result.threadId) };
     },
     async calendar_window({ from, to }) {
       const trips = (await store.list()).filter((trip) => trip.endDate >= from && trip.startDate <= to);

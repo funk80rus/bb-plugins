@@ -1,15 +1,23 @@
 /**
 <module id="ui.trip_view" domain="dom.travel" layer="layer.ui" tech="tech.react tech.bb_plugin_sdk">
   <purpose>Show one trip card: route picture, day-by-day timeline with calendar events, budget and expenses, free sections, and the trip's own mini chat beside it.</purpose>
-  <context>The mini chat is the trip's single hidden thread (spec.trip.chat_single_thread, spec.trip.chat_hidden). Before it exists the user types the first message here and the server spawns the thread with it; afterwards bb's ThreadChat (with its own model picker) takes over. The card refreshes on personal-changed, so agent writes appear while the user talks. On wide screens the chat sits on the right; on phones it opens from a button above the card.</context>
+  <context>The mini chat is the trip's single hidden thread (spec.trip.chat_single_thread, spec.trip.chat_hidden). Before it exists the user types the first message here and the server spawns the thread with it; afterwards bb's ThreadChat (with its own model picker) takes over. A model of the same provider changes inside that thread; picking another provider moves the panel to a fresh chat that replaces the old one, because bb would otherwise hand off to a thread outside Personal. The card refreshes on personal-changed, so agent writes appear while the user talks. On wide screens the chat sits on the right; on phones it opens from a button above the card.</context>
   <requirements refs="req.trip.cards req.trip.chat spec.trip.timeline spec.trip.budget spec.trip.calendar_link"/>
   <map>
     <entry name="TripView" kind="func">Trip card with mini chat.</entry>
   </map>
 </module>
 */
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Markdown, ThreadChat, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import {
+  Markdown,
+  ThreadChat,
+  experimental_ProviderModelPicker as ProviderModelPicker,
+  useComposers,
+  useRealtime,
+  useRpc,
+  type ExperimentalProviderModelPickerValue,
+} from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import type { CalEvent } from "../lib/calendar-events.ts";
 import type { BudgetSummary } from "../lib/trip-budget.ts";
@@ -45,32 +53,103 @@ function Section({ title, children, action }: { title: string; children: ReactNo
   );
 }
 
-function TripChat({ tripId, title }: { tripId: string; title: string }) {
+type ChatChoice = { providerId: string; model: string; reasoningLevel?: ExperimentalProviderModelPickerValue["reasoningLevel"] };
+
+const OPEN_MENU = '[data-radix-popper-content-wrapper], [role="dialog"]:not([inert]):not([data-state="closed"])';
+
+/** bb puts this block before the user's text while the composer is in handoff mode. */
+const handoffBlock = (threadId: string) => `Continue from @thread:${threadId}`;
+const isHandoff = (text: string, threadId: string) => text.startsWith(handoffBlock(threadId));
+const withoutHandoff = (text: string, threadId: string) => (isHandoff(text, threadId) ? text.slice(handoffBlock(threadId).length).trimStart() : text);
+
+/** Tailwind's lg: the chat is a side panel from here up, a panel above the card below. */
+const WIDE = "(min-width: 1024px)";
+function useWide(): boolean {
+  return useSyncExternalStore(
+    (notify) => { const query = window.matchMedia(WIDE); query.addEventListener("change", notify); return () => query.removeEventListener("change", notify); },
+    () => window.matchMedia(WIDE).matches,
+  );
+}
+
+/** State of the trip's chat, shared by the side panel and the phone panel. */
+function useTripChat(tripId: string, boundThreadId: string | null) {
   const rpc = useRpc<typeof rpcContract>();
-  const [threadId, setThreadId] = useState<string | null | undefined>(undefined);
+  const composers = useComposers();
+  const [chat, setChat] = useState<{ threadId: string | null; providerId: string | null; defaults: { projectId: string; providerId: string; model: string } } | null>(null);
+  // Set while the user moves to another provider: the old chat stays bound until the first message.
+  const [switching, setSwitching] = useState(false);
+  const [choice, setChoice] = useState<ChatChoice | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // boundThreadId changes when another window starts or replaces the chat.
   useEffect(() => {
-    rpc.call("trip_chat_thread", { id: tripId }).then((result) => setThreadId(result.threadId), () => setThreadId(null));
-  }, [rpc, tripId]);
-  const start = (event: FormEvent) => {
-    event.preventDefault();
-    if (!text.trim()) return;
+    let live = true;
+    rpc.call("trip_chat_thread", { id: tripId }).then(
+      (result) => { if (live) setChat(result); },
+      (cause) => { if (live) setError(cause instanceof Error ? cause.message : String(cause)); },
+    );
+    return () => { live = false; };
+  }, [rpc, tripId, boundThreadId]);
+
+  // In handoff mode ("Hand off to new thread", needed for another provider) bb opens a thread outside Personal
+  // on send, so the panel moves to a fresh trip chat first: at once when another provider is picked, otherwise
+  // when the model menu closes.
+  const threadId = chat?.threadId ?? null;
+  const providerId = chat?.providerId ?? null;
+  const composer = threadId === null || switching ? undefined : composers.find((entry) => entry.scope.kind === "thread" && entry.scope.threadId === threadId);
+  const picked = composer?.selection ?? null;
+  const otherProvider = !!providerId && !!picked?.providerId && picked.providerId !== providerId;
+  const handoff = !!composer && threadId !== null && isHandoff(composer.draft.text, threadId);
+  useEffect(() => {
+    if (!composer || threadId === null || !picked?.providerId || !picked.model || (!otherProvider && !handoff)) return;
+    const next = { providerId: picked.providerId, model: picked.model, reasoningLevel: picked.reasoningLevel };
+    const move = () => {
+      setChoice(next);
+      setText(withoutHandoff(composer.draft.text, threadId));
+      setError(null);
+      setSwitching(true);
+      composer.replace({ text: "", mentions: [] });
+    };
+    if (otherProvider) return move();
+    const timer = setInterval(() => { if (!document.querySelector(OPEN_MENU)) move(); }, 300);
+    return () => clearInterval(timer);
+  }, [composer, threadId, picked, otherProvider, handoff]);
+
+  const send = () => {
+    if (!text.trim() || busy) return;
     setBusy(true);
-    rpc.call("trip_chat_start", { id: tripId, text }).then(
-      (result) => { setBusy(false); setText(""); setThreadId(result.threadId); },
+    setError(null);
+    rpc.call("trip_chat_start", { id: tripId, text, ...(choice ? { choice } : {}), replaceThreadId: switching ? chat?.threadId ?? null : null }).then(
+      (result) => {
+        setChat((current) => current && { ...current, threadId: result.threadId, providerId: result.providerId });
+        setSwitching(false);
+        setChoice(null);
+        setText("");
+        setBusy(false);
+      },
       (cause) => { setBusy(false); setError(cause instanceof Error ? cause.message : String(cause)); },
     );
   };
-  if (threadId === undefined) return <p className="p-4 text-sm text-muted-foreground">Открываю чат…</p>;
-  if (threadId) {
-    return <ThreadChat key={threadId} threadId={threadId} variant="compact" permissionPolicy="editable" className="min-h-0 flex-1" />;
+  const back = () => { setSwitching(false); setChoice(null); setText(""); setError(null); };
+  return { chat, switching, choice, setChoice, text, setText, busy, error, send, back };
+}
+
+function TripChat({ state, title }: { state: ReturnType<typeof useTripChat>; title: string }) {
+  const { chat, switching, choice, setChoice, text, setText, busy, error, send, back } = state;
+  if (!chat) return <p className="p-4 text-sm text-muted-foreground">{error ?? "Открываю чат…"}</p>;
+  if (chat.threadId && !switching) {
+    return <ThreadChat key={chat.threadId} threadId={chat.threadId} variant="compact" permissionPolicy="editable" className="min-h-0 flex-1" />;
   }
+  const start = (event: FormEvent) => { event.preventDefault(); send(); };
+  const picked = choice ?? chat.defaults;
   return (
     <form onSubmit={start} className="flex flex-1 flex-col justify-end gap-2 p-3">
       <p className="text-sm text-muted-foreground">
-        Расскажи в свободной форме, что будет, что было и сколько потратили. Агент поездки «{title}» запишет это в карточку — и только в неё.
+        {switching
+          ? "Новый чат этой поездки на выбранной модели. Карточка остаётся как есть, а прежний чат уйдёт в архив после первого сообщения."
+          : `Расскажи в свободной форме, что будет, что было и сколько потратили. Агент поездки «${title}» запишет это в карточку — и только в неё.`}
       </p>
       <textarea
         value={text}
@@ -81,9 +160,21 @@ function TripChat({ tripId, title }: { tripId: string; title: string }) {
         className="w-full resize-none rounded-md border border-input bg-background p-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       {error && <p className="text-xs text-destructive">{error}</p>}
-      <button type="submit" disabled={busy || !text.trim()} className="h-9 self-end rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">
-        {busy ? "Запускаю…" : "Отправить"}
-      </button>
+      <div className="flex items-center gap-2">
+        <ProviderModelPicker
+          value={{ providerId: picked.providerId, model: picked.model, reasoningLevel: choice?.reasoningLevel ?? "medium" }}
+          onChange={(value) => setChoice({ providerId: value.providerId, model: value.model, reasoningLevel: value.reasoningLevel })}
+          routing={{ kind: "project", projectId: chat.defaults.projectId }}
+          disabled={busy}
+          className="mr-auto min-w-0"
+        />
+        <button type="submit" disabled={busy || !text.trim()} className="h-9 shrink-0 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">
+          {busy ? "Запускаю…" : "Отправить"}
+        </button>
+      </div>
+      {switching && (
+        <button type="button" onClick={back} disabled={busy} className="self-start text-xs text-muted-foreground hover:text-foreground">Вернуться к прежнему чату</button>
+      )}
     </form>
   );
 }
@@ -94,6 +185,8 @@ export function TripView({ tripId }: { tripId: string }) {
   const [data, setData] = useState<TripData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const wide = useWide();
+  const chat = useTripChat(tripId, data?.trip.chatThreadId ?? null);
   const load = useCallback(() => {
     rpc.call("trip_get", { id: tripId }).then(
       (result) => { setData(result as TripData); setError(null); },
@@ -125,9 +218,9 @@ export function TripView({ tripId }: { tripId: string }) {
         </button>
       </header>
 
-      {chatOpen && (
-        <div className="flex h-[60vh] flex-col overflow-hidden rounded-xl border border-border bg-card lg:hidden">
-          <TripChat tripId={trip.id} title={trip.title} />
+      {chatOpen && !wide && (
+        <div className="flex h-[60vh] flex-col overflow-hidden rounded-xl border border-border bg-card">
+          <TripChat state={chat} title={trip.title} />
         </div>
       )}
 
@@ -213,15 +306,15 @@ export function TripView({ tripId }: { tripId: string }) {
   return (
     <div className="flex h-full min-h-0">
       <div className="min-w-0 flex-1 overflow-y-auto">{card}</div>
-      <aside className="hidden w-[380px] shrink-0 flex-col border-l border-border lg:flex">
+      {wide && <aside className="flex w-[380px] shrink-0 flex-col border-l border-border">
         <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-sm font-medium">
           <ChatBubbleIcon className="size-4" />
           Чат поездки
         </div>
         <div className="flex min-h-0 flex-1 flex-col">
-          <TripChat tripId={trip.id} title={trip.title} />
+          <TripChat state={chat} title={trip.title} />
         </div>
-      </aside>
+      </aside>}
     </div>
   );
 }
