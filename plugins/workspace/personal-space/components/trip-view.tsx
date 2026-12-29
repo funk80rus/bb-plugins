@@ -136,6 +136,56 @@ function useTripChat(tripId: string, boundThreadId: string | null) {
   return { chat, switching, choice, setChoice, text, setText, busy, error, send, back };
 }
 
+const TASK_RE = /^(\s*[-*]\s+)\[([ xX])\]\s+(.*)$/;
+
+function SectionContent({ name, content, onToggle }: { name: string; content: string; onToggle: (section: string, index: number) => void }) {
+  const blocks: ReactNode[] = [];
+  let markdown: string[] = [];
+  let tasks: { text: string; done: boolean; index: number }[] = [];
+  let count = 0;
+  const flushMarkdown = () => {
+    if (markdown.length === 0) return;
+    blocks.push(<Markdown key={`md-${blocks.length}`} content={markdown.join("\n")} className="text-sm" />);
+    markdown = [];
+  };
+  const flushTasks = () => {
+    if (tasks.length === 0) return;
+    blocks.push(
+      <ul key={`tasks-${blocks.length}`} className="space-y-1.5 text-sm">
+        {tasks.map((task) => (
+          <li key={task.index}>
+            <button type="button" onClick={() => onToggle(name, task.index)} className="group flex w-full items-start gap-2 text-left">
+              <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors", task.done ? "border-emerald-500 bg-emerald-500 text-white" : "border-border group-hover:border-foreground/50")}>
+                {task.done && (
+                  <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                  </svg>
+                )}
+              </span>
+              <span className={cn(task.done && "text-muted-foreground line-through")}>{task.text}</span>
+            </button>
+          </li>
+        ))}
+      </ul>,
+    );
+    tasks = [];
+  };
+  for (const line of content.split("\n")) {
+    const match = TASK_RE.exec(line);
+    if (match) {
+      flushMarkdown();
+      tasks.push({ text: match[3]!, done: match[2]!.toLowerCase() === "x", index: count });
+      count += 1;
+    } else {
+      flushTasks();
+      markdown.push(line);
+    }
+  }
+  flushMarkdown();
+  flushTasks();
+  return <div className="space-y-2">{blocks}</div>;
+}
+
 function TripChat({ state, title }: { state: ReturnType<typeof useTripChat>; title: string }) {
   const { chat, switching, choice, setChoice, text, setText, busy, error, send, back } = state;
   if (!chat) return <p className="p-4 text-sm text-muted-foreground">{error ?? "Открываю чат…"}</p>;
@@ -205,6 +255,13 @@ export function TripView({ tripId }: { tripId: string }) {
     rpc.call("trip_delete", { id: trip.id }).then(() => open("trips"));
   };
 
+  const toggleSectionTask = (section: string, index: number) => {
+    rpc.call("trip_section_toggle", { id: trip.id, section, index }).then(
+      () => load(),
+      (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
+    );
+  };
+
   const card = (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 py-4 sm:px-6">
       <header className="flex flex-wrap items-start gap-2">
@@ -272,36 +329,46 @@ export function TripView({ tripId }: { tripId: string }) {
         {trip.expenses.length === 0 ? (
           <p className="text-sm text-muted-foreground">Трат пока нет — расскажи о них в чате поездки.</p>
         ) : (
-          <div className="space-y-3">
-            {budget.byCategory.map((bucket) => {
-              const items = trip.expenses
-                .filter((expense) => (expense.category ?? "other") === bucket.category)
-                .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
-              return (
-                <div key={bucket.category} className="rounded-lg border border-border/70 p-2.5">
-                  <div className="mb-1 flex items-baseline justify-between gap-2 px-1">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{CATEGORY[bucket.category] ?? bucket.category}</span>
-                    <span className="text-xs tabular-nums text-muted-foreground">{items.length} тр. · {money(bucket.minor, trip.currency)}</span>
-                  </div>
-                  <ul className="divide-y divide-border text-sm">
-                    {items.map((expense) => (
-                      <li key={expense.id} className="flex items-center gap-2 px-1 py-1.5">
-                        <span className="w-14 shrink-0 text-xs tabular-nums text-muted-foreground">{expense.date ? `${Number(expense.date.slice(8))}.${expense.date.slice(5, 7)}` : "—"}</span>
-                        <span className="min-w-0 flex-1 truncate">{expense.note}</span>
-                        <span className="shrink-0 tabular-nums">{money(expense.amountMinor, expense.currency)}</span>
-                      </li>
-                    ))}
-                  </ul>
+          <>
+            <div className="mb-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {budget.byCategory.map((bucket) => (
+                <div key={bucket.category} className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-2.5 py-1.5">
+                  <span className="truncate text-xs text-muted-foreground">{CATEGORY[bucket.category] ?? bucket.category}</span>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums">{money(bucket.minor, trip.currency)}</span>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+            <div className="grid items-start gap-2 sm:grid-cols-2">
+              {budget.byCategory.map((bucket) => {
+                const items = trip.expenses
+                  .filter((expense) => (expense.category ?? "other") === bucket.category)
+                  .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+                return (
+                  <div key={bucket.category} className="overflow-hidden rounded-lg border border-border/70">
+                    <div className="flex items-baseline justify-between gap-2 border-b border-border/60 bg-muted/30 px-2.5 py-1.5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{CATEGORY[bucket.category] ?? bucket.category}</span>
+                      <span className="text-[11px] tabular-nums text-muted-foreground">{items.length} · {money(bucket.minor, trip.currency)}</span>
+                    </div>
+                    <ul className="divide-y divide-border/60 text-[13px]">
+                      {items.map((expense) => (
+                        <li key={expense.id} className="flex items-center gap-1.5 px-2.5 py-1">
+                          <span className="w-9 shrink-0 text-[11px] tabular-nums text-muted-foreground">{expense.date ? `${Number(expense.date.slice(8))}.${expense.date.slice(5, 7)}` : "—"}</span>
+                          <span className="min-w-0 flex-1 truncate">{expense.note}</span>
+                          <span className="shrink-0 tabular-nums">{money(expense.amountMinor, expense.currency)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </Section>
 
       {Object.entries(trip.sections).map(([name, content]) => (
         <Section key={name} title={name}>
-          <Markdown content={content} className="text-sm" />
+          <SectionContent name={name} content={content} onToggle={toggleSectionTask} />
         </Section>
       ))}
 

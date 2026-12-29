@@ -41,6 +41,7 @@ export const rpcContract = defineRpcContract({
   trips_list: { input: z.null(), output: z.object({ trips: z.array(json) }) },
   trip_road_set: { input: z.object({ id: z.string(), map: roadMapSchema }), output: z.boolean() },
   trip_get: { input: z.object({ id: z.string() }), output: json },
+  trip_section_toggle: { input: z.object({ id: z.string(), section: z.string().min(1).max(60), index: z.number().int().nonnegative() }), output: z.object({ ok: z.boolean(), checked: z.boolean() }) },
   trip_create: {
     input: z.object({ title: z.string().trim().min(1).max(120), startDate: isoDate, endDate: isoDate, currency: z.string().regex(/^[A-Z]{3}$/).optional() }),
     output: z.object({ ok: z.boolean(), id: z.string().nullable(), errors: z.array(z.string()) }),
@@ -321,6 +322,30 @@ export default async function plugin(bb: BbPluginApi) {
       const saved = (await settings.get()).roadMap ? await bb.storage.kv.get<SavedMap>("road:" + id) : null;
       const road = saved?.stops === JSON.stringify(route) ? saved.map : null;
       return { trip, timeline: buildTimeline(trip), route, road, budget: summarizeBudget(trip), events, calendarError };
+    },
+    async trip_section_toggle({ id, section, index }) {
+      const trip = await store.get(id);
+      if (!trip) throw new Error("This trip no longer exists.");
+      const content = trip.sections[section];
+      if (content === undefined) throw new Error("No such section");
+      const task = /^(\s*[-*]\s+\[)([ xX])(\]\s+.*)$/;
+      let seen = -1;
+      let found = false;
+      let checked = false;
+      const next = content.split("\n").map((line) => {
+        const match = task.exec(line);
+        if (!match) return line;
+        seen += 1;
+        if (seen !== index) return line;
+        found = true;
+        checked = match[2] === " ";
+        return `${match[1]}${checked ? "x" : " "}${match[3]}`;
+      }).join("\n");
+      if (!found) throw new Error("No such checklist item");
+      const written = await store.update(id, (draft) => { draft.sections[section] = next; }, "section toggle");
+      if (!written.ok) throw new Error(`Not saved: ${written.errors.join("; ")}`);
+      changed();
+      return { ok: true, checked };
     },
     async trip_create(input) {
       const result = await store.create(input);
