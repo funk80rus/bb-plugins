@@ -3,13 +3,15 @@
 // desktop picker. This adds a star tab before the provider tabs. The star tab
 // swaps the model list for every starred model across all providers; any
 // provider tab brings that provider's list back. The picker opens on bb's own
-// list. A tap on a favorite drives bb's own controls: the provider tab, the
-// model row, then the reasoning radio.
+// list. A tap on a favorite sets the composer's selection through the SDK
+// (`setSelection`). When the composer does not take that provider, as in a
+// thread that belongs to another one, the tap falls back to bb's own provider
+// tab and model row, so bb offers its handoff; the reasoning level is then bb's.
 //
 // The block is plain DOM on purpose: bb's drawer is React, and a React portal
 // from a plugin tree would route events through the wrong tree.
-import { useEffect } from "react";
-import { useRpc, useSettings } from "@get-bb/plugin-sdk/app";
+import { useEffect, useRef } from "react";
+import { useComposer, useRpc, useSettings } from "@get-bb/plugin-sdk/app";
 import type { PickerFavorite, rpcContract } from "../server";
 
 const MOBILE = "(max-width: 47.99rem)";
@@ -18,6 +20,8 @@ const BLOCK = "data-ms-favs";
 const STYLE_ID = "mobile-shell-picker-favorites";
 const MODE = "data-ms-favs-mode";
 const TAB = "data-ms-fav-tab";
+const BRIDGE = "data-ms-fav-bridge";
+const TRIGGER = 'button[aria-label^="Provider, model"]';
 const PROVIDERS = '[role="group"][aria-label="Providers"]';
 
 const FAV_CSS = `
@@ -50,6 +54,42 @@ button[${TAB}] svg { width: 100%; height: 100%; fill: currentColor; }
 const STAR =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
 
+type Composer = ReturnType<typeof useComposer>;
+type Selection = Parameters<Composer["setSelection"]>[0];
+
+/** The composer behind each hidden bridge span. */
+const composers = new WeakMap<Element, () => Composer>();
+
+/** Invisible span in every composer, so a tap in the picker can reach its composer. */
+export function PickerFavoritesBridge() {
+  const composer = useComposer();
+  const latest = useRef(composer);
+  latest.current = composer;
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    composers.set(node, () => latest.current);
+    return () => void composers.delete(node);
+  }, []);
+  return <span ref={ref} data-ms-fav-bridge="" hidden aria-hidden="true" />;
+}
+
+/** The composer whose picker is open: the bridge nearest to the open trigger. */
+function openComposer(): Composer | null {
+  const triggers = Array.from(document.querySelectorAll<HTMLElement>(TRIGGER));
+  const trigger =
+    triggers.find((b) => b.getAttribute("aria-expanded") === "true") ??
+    triggers.find((b) => b.offsetParent !== null);
+  for (let node = trigger?.parentElement; node; node = node.parentElement) {
+    const bridges = node.querySelectorAll(`[${BRIDGE}]`);
+    if (bridges.length > 1) return null; // Past the composer: no telling which one.
+    const composer = bridges[0] && composers.get(bridges[0]);
+    if (composer) return composer();
+  }
+  return null;
+}
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function until<T>(read: () => T | null | undefined, ms = 1500): Promise<T | null> {
@@ -77,11 +117,8 @@ function tabFor(picker: HTMLElement, providerName: string): HTMLButtonElement | 
 function rowFor(picker: HTMLElement, modelName: string): HTMLElement | null {
   return (
     Array.from(picker.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')).find(
-      (row) => {
-        // opencode rows carry their route: "OpenCode Go/DeepSeek V4.1 · opencode-go".
-        const title = row.querySelector("span[title]")?.getAttribute("title") ?? "";
-        return title === modelName || title.startsWith(`${modelName} · `);
-      },
+      // opencode rows carry their route: "OpenCode Go/DeepSeek V4.1 · opencode-go".
+      (row) => row.title === modelName || row.title.startsWith(`${modelName} · `),
     ) ?? null
   );
 }
@@ -94,13 +131,28 @@ function setSearch(input: HTMLInputElement, value: string) {
 
 /** The composer's current choice as the picker trigger shows it, e.g. "Sonnet 5.5Medium". */
 function triggerText(): string {
-  const trigger = Array.from(
-    document.querySelectorAll<HTMLElement>('button[aria-label^="Provider, model"]'),
-  ).find((b) => b.offsetParent !== null);
+  const trigger = Array.from(document.querySelectorAll<HTMLElement>(TRIGGER)).find(
+    (b) => b.offsetParent !== null,
+  );
   return trigger?.textContent?.replace(/\s+/g, "").toLowerCase() ?? "";
 }
 
 async function apply(picker: HTMLElement, favorite: PickerFavorite): Promise<boolean> {
+  const { providerId, model, reasoningLevel } = favorite;
+  try {
+    const set = await openComposer()?.setSelection({
+      providerId,
+      model,
+      ...(reasoningLevel ? { reasoningLevel: reasoningLevel as Selection["reasoningLevel"] } : {}),
+    });
+    if (set?.providerId === providerId && set.model === model) return true;
+  } catch {
+    // The composer rejected the value; use bb's own controls.
+  }
+  return applyByClicks(picker, favorite);
+}
+
+async function applyByClicks(picker: HTMLElement, favorite: PickerFavorite): Promise<boolean> {
   const tab = tabFor(picker, favorite.providerName);
   if (!tab) return false;
   if (tab.getAttribute("aria-pressed") !== "true") {
@@ -122,15 +174,6 @@ async function apply(picker: HTMLElement, favorite: PickerFavorite): Promise<boo
   }
   row.click();
   if (searched && search) setSearch(search, "");
-  if (favorite.reasoningLabel) {
-    const wanted = favorite.reasoningLabel.toLowerCase();
-    const radio = await until(() =>
-      Array.from(
-        picker.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="Reasoning"] [role="radio"]'),
-      ).find((r) => (r.getAttribute("aria-label") ?? "").toLowerCase() === wanted),
-    );
-    if (radio && radio.getAttribute("aria-checked") !== "true") radio.click();
-  }
   return true;
 }
 

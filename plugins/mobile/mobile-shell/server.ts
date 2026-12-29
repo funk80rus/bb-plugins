@@ -10,6 +10,7 @@ const pickerFavoriteSchema = z.object({
   providerName: z.string(),
   model: z.string(),
   modelName: z.string(),
+  reasoningLevel: z.string(),
   reasoningLabel: z.string(),
 });
 export type PickerFavorite = z.infer<typeof pickerFavoriteSchema>;
@@ -140,6 +141,7 @@ export default async function plugin(bb: BbPluginApi) {
           providerName: provider.displayName,
           model: model.id,
           modelName: model.displayName,
+          reasoningLevel: reasoning?.id ?? "",
           reasoningLabel: reasoning?.label ?? "",
         });
       }

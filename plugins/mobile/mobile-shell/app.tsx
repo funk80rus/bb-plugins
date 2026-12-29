@@ -26,7 +26,7 @@ import {
 } from "@/components/composer-sheet";
 import { MoreSheet, type MoreTileId } from "@/components/more-sheet";
 import { installMobileThreadMenu } from "@/lib/thread-menu";
-import { PickerFavorites } from "@/components/picker-favorites";
+import { PickerFavorites, PickerFavoritesBridge } from "@/components/picker-favorites";
 
 const MOBILE = "(max-width: 47.99rem)";
 const STYLE_ID = "mobile-shell-css";
@@ -888,6 +888,9 @@ export default definePluginApp((app) => {
 
   app.composer.customize({
     id: "mobile-settings",
-    actions: [{ id: "settings", component: ComposerSheetAction }],
+    actions: [
+      { id: "settings", component: ComposerSheetAction },
+      { id: "favorites-bridge", component: PickerFavoritesBridge },
+    ],
   });
 });
