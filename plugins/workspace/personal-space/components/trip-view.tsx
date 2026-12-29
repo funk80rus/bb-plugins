@@ -269,25 +269,33 @@ export function TripView({ tripId }: { tripId: string }) {
             <p className="mt-1 text-xs text-muted-foreground">Осталось {money(budget.remainingMinor ?? 0, trip.currency)}</p>
           </div>
         )}
-        {budget.byCategory.length > 0 && (
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {budget.byCategory.map((bucket) => (
-              <span key={bucket.category} className="rounded-full bg-muted px-2.5 py-0.5 text-xs">{CATEGORY[bucket.category] ?? bucket.category} · {money(bucket.minor, trip.currency)}</span>
-            ))}
-          </div>
-        )}
         {trip.expenses.length === 0 ? (
           <p className="text-sm text-muted-foreground">Трат пока нет — расскажи о них в чате поездки.</p>
         ) : (
-          <ul className="divide-y divide-border text-sm">
-            {[...trip.expenses].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")).map((expense) => (
-              <li key={expense.id} className="flex items-center gap-2 py-1.5">
-                <span className="w-14 shrink-0 text-xs tabular-nums text-muted-foreground">{expense.date ? `${Number(expense.date.slice(8))}.${expense.date.slice(5, 7)}` : "—"}</span>
-                <span className="min-w-0 flex-1 truncate">{expense.note}</span>
-                <span className="shrink-0 tabular-nums">{money(expense.amountMinor, expense.currency)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-3">
+            {budget.byCategory.map((bucket) => {
+              const items = trip.expenses
+                .filter((expense) => (expense.category ?? "other") === bucket.category)
+                .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+              return (
+                <div key={bucket.category} className="rounded-lg border border-border/70 p-2.5">
+                  <div className="mb-1 flex items-baseline justify-between gap-2 px-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{CATEGORY[bucket.category] ?? bucket.category}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground">{items.length} тр. · {money(bucket.minor, trip.currency)}</span>
+                  </div>
+                  <ul className="divide-y divide-border text-sm">
+                    {items.map((expense) => (
+                      <li key={expense.id} className="flex items-center gap-2 px-1 py-1.5">
+                        <span className="w-14 shrink-0 text-xs tabular-nums text-muted-foreground">{expense.date ? `${Number(expense.date.slice(8))}.${expense.date.slice(5, 7)}` : "—"}</span>
+                        <span className="min-w-0 flex-1 truncate">{expense.note}</span>
+                        <span className="shrink-0 tabular-nums">{money(expense.amountMinor, expense.currency)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
         )}
       </Section>
 
