@@ -11,6 +11,7 @@ import {
 import { MyBbPage } from "@/components/my-bb-page";
 import { UpdateCardHover } from "@/components/update-card-hover";
 import { SectionSidebar, SectionTitle } from "@/components/sections";
+import { SteadyModelList } from "@/components/steady-model-list";
 
 export default definePluginApp((app) => {
   app.experimental_icons.register({ name: "my-bb-logo", component: BbLogo });
@@ -40,6 +41,10 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({
     id: "context-details",
     component: ContextDetailsOpen,
+  });
+  app.slots.experimental_appOverlay({
+    id: "steady-model-list",
+    component: SteadyModelList,
   });
   app.slots.navPanel({
     id: "setup",

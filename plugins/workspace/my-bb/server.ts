@@ -458,6 +458,13 @@ export default function plugin(bb: BbPluginApi) {
         "Unfold the breakdown (Show details) each time the context ring's popover opens.",
       default: false,
     },
+    steadyModelList: {
+      type: "boolean",
+      label: "Model list stays still with Model Favorites",
+      description:
+        "Stops the stars of the Model Favorites plugin from flickering in every model list.",
+      default: false,
+    },
   });
   const codexResets = createCodexResets();
   const roles = createRoles(bb);

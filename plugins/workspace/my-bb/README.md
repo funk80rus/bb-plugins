@@ -18,6 +18,9 @@ Sidebar page with your whole bb setup.
 - `components/update-card-hover.tsx`: keeps bb's update card open on the way
   from its footer button (a measured `::after` of the card covers the button
   and the gap). Setting `updateCardHoverZone`.
+- `components/steady-model-list.tsx`: works around a loop in Model Favorites
+  0.1.0 that makes bb's model lists flicker since bb 0.52. Setting
+  `steadyModelList`.
 - `lib/codex-resets.ts`, `components/codex-reset.tsx`: a "Reset limits" row
   under the Codex account in bb's Provider usage card, shown only while Codex
   has a rate-limit reset credit. The server asks a short-lived `codex app-server`
