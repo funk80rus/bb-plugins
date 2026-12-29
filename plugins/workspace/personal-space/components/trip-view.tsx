@@ -1,7 +1,7 @@
 /**
 <module id="ui.trip_view" domain="dom.travel" layer="layer.ui" tech="tech.react tech.bb_plugin_sdk">
   <purpose>Show one trip card: route picture, day-by-day timeline with calendar events, budget and expenses, free sections, and the trip's own mini chat beside it.</purpose>
-  <context>The mini chat is the trip's single hidden thread (spec.trip.chat_single_thread, spec.trip.chat_hidden). Before it exists the user types the first message here and the server spawns the thread with it; afterwards bb's ThreadChat (with its own model picker) takes over. A model of the same provider changes inside that thread; picking another provider moves the panel to a fresh chat that replaces the old one, because bb would otherwise hand off to a thread outside Personal. The card refreshes on personal-changed, so agent writes appear while the user talks. On wide screens the chat sits on the right; on phones it opens from a button above the card.</context>
+  <context>The mini chat is the trip's single hidden thread (spec.trip.chat_single_thread, spec.trip.chat_hidden). Before it exists the user types the first message here and the server spawns the thread with it; afterwards bb's ThreadChat (with its own model picker) takes over. A model of the same provider changes inside that thread; picking another provider moves the panel to a fresh chat that replaces the old one, because bb would otherwise hand off to a thread outside Personal. Calendar events load separately, so the card is drawn at once. A trip that has started can be marked as having taken place. The card refreshes on personal-changed, so agent writes appear while the user talks. On wide screens the chat sits on the right; on phones it opens from a button above the card.</context>
   <requirements refs="req.trip.cards req.trip.chat spec.trip.timeline spec.trip.budget spec.trip.calendar_link"/>
   <map>
     <entry name="TripView" kind="func">Trip card with mini chat.</entry>
@@ -23,8 +23,8 @@ import type { CalEvent } from "../lib/calendar-events.ts";
 import type { BudgetSummary } from "../lib/trip-budget.ts";
 import type { Trip } from "../lib/trip-model.ts";
 import type { RouteStop, TimelineDay } from "../lib/trip-timeline.ts";
-import { dayLabel, money, nights, rangeLabel } from "@/components/format";
-import { ChatBubbleIcon } from "@/components/icons";
+import { dayLabel, money, nights, rangeLabel, todayIso } from "@/components/format";
+import { ChatBubbleIcon, CheckIcon } from "@/components/icons";
 import { useOpen } from "@/components/personal-data";
 import { TripRoute } from "@/components/trip-route";
 import { cn } from "@/lib/utils";
@@ -35,9 +35,9 @@ type TripData = {
   route: RouteStop[];
   road: import("../lib/road-map").RoadMap | null;
   budget: BudgetSummary;
-  events: Record<string, CalEvent[]> | null;
-  calendarError: string | null;
 };
+
+type TripEvents = { events: Record<string, CalEvent[]> | null; calendarError: string | null };
 
 const CATEGORY: Record<string, string> = { transport: "Дорога", stay: "Жильё", ski: "Лыжи", food: "Еда", fun: "Развлечения", other: "Другое" };
 
@@ -213,7 +213,8 @@ function TripChat({ state, title }: { state: ReturnType<typeof useTripChat>; tit
       <div className="flex items-center gap-2">
         <ProviderModelPicker
           value={{ providerId: picked.providerId, model: picked.model, reasoningLevel: choice?.reasoningLevel ?? "medium" }}
-          onChange={(value) => setChoice({ providerId: value.providerId, model: value.model, reasoningLevel: value.reasoningLevel })}
+          // The picker reports its own corrections after every render; keeping an equal choice as is stops an endless loop.
+          onChange={({ providerId, model, reasoningLevel }) => setChoice((current) => (current?.providerId === providerId && current.model === model && current.reasoningLevel === reasoningLevel ? current : { providerId, model, reasoningLevel }))}
           routing={{ kind: "project", projectId: chat.defaults.projectId }}
           disabled={busy}
           className="mr-auto min-w-0"
@@ -233,6 +234,8 @@ export function TripView({ tripId }: { tripId: string }) {
   const rpc = useRpc<typeof rpcContract>();
   const open = useOpen();
   const [data, setData] = useState<TripData | null>(null);
+  // Loaded on its own: Google Calendar can take seconds, the card must not wait for it.
+  const [calendar, setCalendar] = useState<TripEvents | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const wide = useWide();
@@ -242,17 +245,31 @@ export function TripView({ tripId }: { tripId: string }) {
       (result) => { setData(result as TripData); setError(null); },
       (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
     );
+    rpc.call("trip_events", { id: tripId }).then(
+      (result) => setCalendar((current) => {
+        const next = result as TripEvents;
+        // A failed refresh keeps the events already shown.
+        return next.events ? next : { events: current?.events ?? null, calendarError: next.calendarError };
+      }),
+      (cause) => setCalendar((current) => ({ events: current?.events ?? null, calendarError: cause instanceof Error ? cause.message : String(cause) })),
+    );
   }, [rpc, tripId]);
   useEffect(load, [load]);
   useRealtime("personal-changed", load);
 
   if (error) return <p className="p-6 text-sm text-destructive">{error}</p>;
   if (!data) return <p className="p-6 text-sm text-muted-foreground">Загружаю поездку…</p>;
-  const { trip, timeline, route, budget, events } = data;
+  const { trip, timeline, route, budget } = data;
+  const events = calendar?.events ?? null;
+  const done = !!trip.completedAt;
   const ratio = budget.budgetMinor ? Math.min(1, budget.spentMinor / budget.budgetMinor) : 0;
   const remove = () => {
     if (!window.confirm(`Удалить поездку «${trip.title}» вместе с её чатом?`)) return;
     rpc.call("trip_delete", { id: trip.id }).then(() => open("trips"));
+  };
+
+  const setDone = (next: boolean) => {
+    rpc.call("trip_complete", { id: trip.id, done: next }).then(load, (cause) => setError(cause instanceof Error ? cause.message : String(cause)));
   };
 
   const toggleSectionTask = (section: string, index: number) => {
@@ -269,6 +286,17 @@ export function TripView({ tripId }: { tripId: string }) {
           <h1 className="truncate text-xl font-semibold">{trip.title}</h1>
           <p className="text-sm text-muted-foreground">{rangeLabel(trip.startDate, trip.endDate)} · {nights(trip.startDate, trip.endDate)} ноч.{trip.origin ? ` · из ${trip.origin.name}` : ""}</p>
         </div>
+        {done ? (
+          <button type="button" onClick={() => setDone(false)} title="Снять отметку и вернуть поездку в боковой список" className="flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-sm text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">
+            <CheckIcon className="size-4" />
+            Состоялась
+          </button>
+        ) : trip.startDate <= todayIso() && (
+          <button type="button" onClick={() => setDone(true)} title="Поездка уйдёт из бокового списка и останется в разделе «Поездки»" className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent">
+            <CheckIcon className="size-4" />
+            Завершить поездку
+          </button>
+        )}
         <button type="button" onClick={() => setChatOpen((value) => !value)} className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent lg:hidden">
           <ChatBubbleIcon className="size-4" />
           {chatOpen ? "Скрыть чат" : "Чат поездки"}
@@ -286,7 +314,8 @@ export function TripView({ tripId }: { tripId: string }) {
       </Section>
 
       <Section title="По дням">
-        {data.calendarError && <p className="mb-2 text-xs text-muted-foreground">События календаря недоступны: {data.calendarError}</p>}
+        {!calendar && <p className="mb-2 text-xs text-muted-foreground">Загружаю события календаря…</p>}
+        {calendar?.calendarError && <p className="mb-2 text-xs text-muted-foreground">События календаря недоступны: {calendar.calendarError}</p>}
         <ol className="relative space-y-3 border-l border-border pl-5">
           {timeline.map((day) => {
             const dayEvents = events?.[day.date] ?? [];

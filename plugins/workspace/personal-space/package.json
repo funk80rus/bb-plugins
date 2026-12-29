@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-personal-space",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -28,6 +28,7 @@
     "screenshots": [
       "./screenshots/personal-calendar.png",
       "./screenshots/personal-trip.png",
+      "./screenshots/personal-trips.png",
       "./screenshots/road-map.png"
     ]
   },

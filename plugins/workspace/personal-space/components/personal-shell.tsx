@@ -1,7 +1,7 @@
 /**
 <module id="ui.personal_shell" domain="dom.platform" layer="layer.ui" tech="tech.react tech.bb_plugin_sdk">
   <purpose>Host the Personal section: one block list drives the sidebar, the header title and the page, so a new block is one more entry in BLOCKS.</purpose>
-  <context>Routes live in the nav panel sub-path: calendar, trips, trips/&lt;id&gt;. The sidebar replaces the thread list while Personal is open (like My BB) and lists trips under the Trips block.</context>
+  <context>Routes live in the nav panel sub-path: calendar, trips, trips/&lt;id&gt;. The sidebar replaces the thread list while Personal is open (like My BB) and lists the trips that have not taken place yet under the Trips block.</context>
   <requirements refs="spec.personal.nav_panel"/>
   <map>
     <entry name="BLOCKS" kind="const">The blocks of the Personal section, in order.</entry>
@@ -59,16 +59,19 @@ export function PersonalSidebar({ subPath }: { subPath: string }) {
   const open = useOpen();
   const { block, itemId } = parseRoute(subPath);
   const { trips } = useTrips();
+  // Trips marked as having taken place live only on the Trips page; it is highlighted while one of them is open.
+  const upcoming = (trips ?? []).filter((trip) => !trip.done);
+  const listed = itemId === null || trips === null || upcoming.some((trip) => trip.id === itemId);
   return (
     <nav aria-label="Personal" className="h-full overflow-y-auto px-2 pb-2.5">
       {BLOCKS.map((entry) => (
         <div key={entry.id} className="mt-1 space-y-0.5">
-          <Row active={entry.id === block.id && itemId === null} onClick={() => open(entry.id)} className="font-semibold">
+          <Row active={entry.id === block.id && (itemId === null || !listed)} onClick={() => open(entry.id)} className="font-semibold">
             <entry.icon className="size-4 shrink-0" />
             <span className="truncate">{entry.label}</span>
           </Row>
           {entry.id === "trips" &&
-            (trips ?? []).map((trip) => (
+            upcoming.map((trip) => (
               <Row key={trip.id} active={itemId === trip.id} onClick={() => open(`trips/${encodeURIComponent(trip.id)}`)} className="pl-8">
                 <span className="truncate">{trip.title}</span>
               </Row>

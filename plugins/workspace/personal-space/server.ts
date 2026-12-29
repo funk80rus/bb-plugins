@@ -1,14 +1,14 @@
 /**
 <module id="shell.server" domain="dom.platform" layer="layer.service" tech="tech.bb_plugin_sdk tech.mcp_gateway">
   <purpose>Wire the SDK-free lib modules to bb: RPC for the Personal UI, the personal CLI family for trip agents, settings, KV storage, hidden thread creation and the MCP gateway adapter.</purpose>
-  <context>Gateway: no tool-call RPC exists for plugins, so tools run through the bb CLI (mcp-gateway call) with BB_THREAD_ID set to the hidden calendar service thread, after access.setThread switched gcal on for that thread (decision.cal.service_thread). The service thread is spawned once with its first message scheduled far in the future, so no agent turn ever runs in it. Trip chats are spawned hidden on the user's first message, with the trip instructions as an agent-only input (decision.trip.hidden_threads). Every write publishes the personal-changed realtime signal, including writes made by agents through the CLI. Gateway calls time out after 20 s and a failure is held for 60 s; pages wait at most 6 s for the calendar, and a later answer fills the cache and publishes personal-changed.</context>
+  <context>Gateway: no tool-call RPC exists for plugins, so tools run through the bb CLI (mcp-gateway call) with BB_THREAD_ID set to the hidden calendar service thread, after access.setThread switched gcal on for that thread (decision.cal.service_thread). The service thread is spawned once with its first message scheduled far in the future, so no agent turn ever runs in it. Trip chats are spawned hidden on the user's first message, with the trip instructions as an agent-only input (decision.trip.hidden_threads). Every write publishes the personal-changed realtime signal, including writes made by agents through the CLI. Gateway calls time out after 20 s and a failure is held for 60 s; the Calendar page and a trip's calendar events wait at most 6 s, a trip card itself never waits for the calendar, and a later answer fills the cache and publishes personal-changed.</context>
   <requirements refs="req.personal.section spec.cal.gateway_scope spec.trip.cli spec.trip.chat_hidden decision.cal.service_thread decision.trip.hidden_threads"/>
   <map>
     <entry name="rpcContract" kind="const">RPC contract shared with the UI.</entry>
     <entry name="TripSummary" kind="class">Trip row of the Trips list.</entry>
     <entry name="default" kind="func">Plugin factory.</entry>
   </map>
-  <changes last="0.1.0 initial server"/>
+  <changes last="0.3.0 trip_events split from trip_get; trip_complete marks a trip as having taken place"/>
 </module>
 */
 import { execFile } from "node:child_process";
@@ -41,6 +41,8 @@ export const rpcContract = defineRpcContract({
   trips_list: { input: z.null(), output: z.object({ trips: z.array(json) }) },
   trip_road_set: { input: z.object({ id: z.string(), map: roadMapSchema }), output: z.boolean() },
   trip_get: { input: z.object({ id: z.string() }), output: json },
+  trip_events: { input: z.object({ id: z.string() }), output: z.object({ events: json, calendarError: z.string().nullable() }) },
+  trip_complete: { input: z.object({ id: z.string(), done: z.boolean() }), output: z.object({ ok: z.boolean() }) },
   trip_section_toggle: { input: z.object({ id: z.string(), section: z.string().min(1).max(60), index: z.number().int().nonnegative() }), output: z.object({ ok: z.boolean(), checked: z.boolean() }) },
   trip_create: {
     input: z.object({ title: z.string().trim().min(1).max(120), startDate: isoDate, endDate: isoDate, currency: z.string().regex(/^[A-Z]{3}$/).optional() }),
@@ -73,6 +75,8 @@ export type TripSummary = {
   spentMinor: number;
   places: string[];
   hasChat: boolean;
+  /** The user marked the trip as having taken place. */
+  done: boolean;
 };
 
 function bbBinary(): string {
@@ -263,7 +267,23 @@ export default async function plugin(bb: BbPluginApi) {
     }
   }
 
+  /** Whether Google ended the sign-in. Known at once, while a call would only hang until its timeout. */
+  async function calendarSignInEnded(): Promise<boolean> {
+    try {
+      const { connections } = await bb.sdk.plugins.callRpc({
+        pluginId: GATEWAY,
+        method: "connections.list",
+        input: null,
+        outputSchema: z.object({ connections: z.array(z.object({ slug: z.string(), needsSignIn: z.boolean().optional() }).passthrough()) }).passthrough(),
+      });
+      return connections.find((entry) => entry.slug === "gcal")?.needsSignIn === true;
+    } catch {
+      return false; // The call itself will report what is wrong.
+    }
+  }
+
   async function calendarEvents(from: string, to: string): Promise<{ calendars: { id: string; summary: string; selected: boolean }[]; events: CalEvent[] }> {
+    if (await calendarSignInEnded()) throw new Error("вход в Google Calendar истёк. Войди заново: Settings → MCP connections → Google Calendar.");
     const { timeZone } = await settings.get();
     const listed = await cached("calendars", () => calendar.listCalendars());
     const saved = (await bb.storage.kv.get<string[] | null>("cal:selected")) ?? null;
@@ -292,6 +312,7 @@ export default async function plugin(bb: BbPluginApi) {
       spentMinor: summarizeBudget(trip).spentMinor,
       places: trip.places.filter((place) => place.kind === "stay").map((place) => place.name),
       hasChat: trip.chatThreadId !== null,
+      done: !!trip.completedAt,
     };
   }
 
@@ -310,18 +331,27 @@ export default async function plugin(bb: BbPluginApi) {
     async trip_get({ id }) {
       const trip = await store.get(id);
       if (!trip) throw new Error("This trip no longer exists.");
-      let events: Record<string, CalEvent[]> | null = null;
-      let calendarError: string | null = null;
-      try {
-        const window = await withinBudget(calendarEvents(trip.startDate, trip.endDate));
-        events = eventsByTripDay(window.events, trip);
-      } catch (error) {
-        calendarError = error instanceof Error ? error.message : String(error);
-      }
       const route = buildRoute(trip);
       const saved = (await settings.get()).roadMap ? await bb.storage.kv.get<SavedMap>("road:" + id) : null;
       const road = saved?.stops === JSON.stringify(route) ? saved.map : null;
-      return { trip, timeline: buildTimeline(trip), route, road, budget: summarizeBudget(trip), events, calendarError };
+      return { trip, timeline: buildTimeline(trip), route, road, budget: summarizeBudget(trip) };
+    },
+    // Separate from trip_get so the card never waits for Google Calendar.
+    async trip_events({ id }) {
+      const trip = await store.get(id);
+      if (!trip) throw new Error("This trip no longer exists.");
+      try {
+        const window = await withinBudget(calendarEvents(trip.startDate, trip.endDate));
+        return { events: eventsByTripDay(window.events, trip), calendarError: null };
+      } catch (error) {
+        return { events: null, calendarError: error instanceof Error ? error.message : String(error) };
+      }
+    },
+    async trip_complete({ id, done }) {
+      const written = await store.update(id, (draft) => { draft.completedAt = done ? new Date().toISOString() : null; }, done ? "complete" : "reopen");
+      if (!written.ok) throw new Error(`Not saved: ${written.errors.join("; ")}`);
+      changed();
+      return { ok: true };
     },
     async trip_section_toggle({ id, section, index }) {
       const trip = await store.get(id);

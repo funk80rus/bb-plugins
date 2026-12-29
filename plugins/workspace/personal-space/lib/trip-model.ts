@@ -17,7 +17,7 @@
     <entry name="parseDate" kind="func">Accept YYYY-MM-DD or DD.MM[.YYYY] and return an ISO date.</entry>
     <entry name="parseAmount" kind="func">Turn amounts like 120, 120,50 or 120.5 PLN into minor units and an optional currency.</entry>
   </map>
-  <changes last="0.1.0 initial model; reject_invalid evidence moved to travel.trip_store where stored bytes can be compared"/>
+  <changes last="0.3.0 optional completedAt mark; trips stored before it stay valid"/>
 </module>
 */
 import { z } from "zod";
@@ -68,6 +68,8 @@ export const tripSchema = z
     expenses: z.array(expenseSchema).max(2000),
     sections: z.record(sectionName, z.string().max(20_000)),
     chatThreadId: z.string().nullable(),
+    /** When the user marked the trip as having taken place; absent or null while it is still ahead. */
+    completedAt: z.string().nullable().optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
   })

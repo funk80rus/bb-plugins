@@ -5,6 +5,7 @@
     <entry name="PersonalIcon" kind="func">Section icon: a person in a rounded frame.</entry>
     <entry name="CalendarIcon" kind="func">Calendar block icon.</entry>
     <entry name="TripIcon" kind="func">Trips block icon: a suitcase.</entry>
+    <entry name="CheckIcon" kind="func">Mark of a trip that took place.</entry>
     <entry name="ChatBubbleIcon" kind="func">Mini chat icon.</entry>
   </map>
 </module>
@@ -48,6 +49,14 @@ export function ChatBubbleIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Base {...props}>
       <path d="M5 18.5 4 21l3.4-1.4A8.5 8.5 0 1 0 5 18.5Z" />
+    </Base>
+  );
+}
+
+export function CheckIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Base {...props}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
     </Base>
   );
 }
