@@ -7,6 +7,7 @@ import {
   plainOutput,
   runConfigSchema,
   runRecordSchema,
+  subprojectPathSchema,
   type RunConfig,
   type RunRecord,
 } from "./runner-model";
@@ -14,6 +15,8 @@ import {
 const RUNS_CHANGED = "runs-changed";
 const CONFIGS_KEY = "run_configs";
 const RUNS_KEY = "runs";
+const SUB_CONFIGS_KEY = "sub_run_configs";
+const SUB_RUNS_KEY = "sub_runs";
 const HIDDEN_KEY = "hidden_subprojects";
 const WATCH_MS = 3_000;
 const STOP_COMMAND_TIMEOUT_MS = 90_000;
@@ -30,20 +33,27 @@ const projectRunSchema = z.object({
 export type ProjectRun = z.infer<typeof projectRunSchema>;
 
 const byProject = z.object({ projectId: z.string().min(1) });
+const runTargetInput = byProject.extend({
+  subprojectPath: subprojectPathSchema.nullable().optional(),
+});
 
 export const projectToolsContract = defineRpcContract({
   runs_list: {
     input: z.null(),
     output: z.object({ projects: z.record(z.string(), projectRunSchema) }),
   },
+  subproject_runs_list: {
+    input: byProject,
+    output: z.object({ runs: z.record(z.string(), projectRunSchema) }),
+  },
   run_configure: {
-    input: byProject.extend({ config: runConfigSchema.nullable() }),
+    input: runTargetInput.extend({ config: runConfigSchema.nullable() }),
     output: projectRunSchema,
   },
-  run_start: { input: byProject, output: projectRunSchema },
-  run_stop: { input: byProject, output: projectRunSchema },
+  run_start: { input: runTargetInput, output: projectRunSchema },
+  run_stop: { input: runTargetInput, output: projectRunSchema },
   run_output: {
-    input: byProject,
+    input: runTargetInput,
     output: z.object({ text: z.string(), truncated: z.boolean() }),
   },
   subprojects_list: {
@@ -62,7 +72,21 @@ export const projectToolsContract = defineRpcContract({
 
 const configsSchema = z.record(z.string(), runConfigSchema);
 const runsSchema = z.record(z.string(), runRecordSchema);
+const subConfigsSchema = z.record(z.string(), z.record(z.string(), runConfigSchema));
+const subRunsSchema = z.record(z.string(), z.record(z.string(), runRecordSchema));
 const hiddenSchema = z.record(z.string(), z.array(z.string()));
+
+type SubMap<T> = Record<string, Record<string, T>>;
+
+interface RunTarget {
+  projectId: string;
+  subprojectPath: string | null;
+}
+
+const targetOf = (input: { projectId: string; subprojectPath?: string | null }): RunTarget => ({
+  projectId: input.projectId,
+  subprojectPath: input.subprojectPath ?? null,
+});
 
 const isNotFound = (cause: unknown) =>
   typeof cause === "object" && cause !== null && (cause as { status?: unknown }).status === 404;
@@ -71,13 +95,16 @@ const isNotFound = (cause: unknown) =>
 export function createProjectTools(bb: BbPluginApi) {
   const host = bb.hosts.experimental_client({ contract: hostContract });
 
-  // One queue per project, so a double click cannot start it twice.
+  // One queue per target, so a double click cannot start it twice.
   const queues = new Map<string, Promise<unknown>>();
   function inOrder<T>(key: string, work: () => Promise<T>): Promise<T> {
     const result = (queues.get(key) ?? Promise.resolve()).then(work, work);
     queues.set(key, result.catch(() => undefined));
     return result;
   }
+
+  const targetQueueKey = (target: RunTarget) =>
+    target.subprojectPath === null ? target.projectId : `sub:${target.projectId}:${target.subprojectPath}`;
 
   async function read<T extends z.ZodType>(key: string, schema: T): Promise<z.infer<T>> {
     const parsed = schema.safeParse((await bb.storage.kv.get<unknown>(key)) ?? {});
@@ -98,19 +125,88 @@ export function createProjectTools(bb: BbPluginApi) {
     });
   }
 
-  async function saveRun(projectId: string, run: RunRecord): Promise<void> {
-    await writeEntry(RUNS_KEY, runsSchema, projectId, run);
+  async function mutateSubMap<T>(
+    key: string,
+    schema: z.ZodType<SubMap<T>>,
+    update: (current: SubMap<T>) => SubMap<T>,
+  ): Promise<void> {
+    await inOrder(`kv:${key}`, async () => {
+      await bb.storage.kv.set(key, update(await read(key, schema)));
+    });
+  }
+
+  async function writeSubEntry<T>(
+    key: string,
+    schema: z.ZodType<SubMap<T>>,
+    projectId: string,
+    path: string,
+    value: T | null,
+  ): Promise<void> {
+    await mutateSubMap(key, schema, (all) => {
+      const next = { ...all };
+      const entries = { ...(next[projectId] ?? {}) };
+      if (value === null) delete entries[path];
+      else entries[path] = value;
+      if (Object.keys(entries).length > 0) next[projectId] = entries;
+      else delete next[projectId];
+      return next;
+    });
+  }
+
+  async function deleteSubProjectEntry<T>(
+    key: string,
+    schema: z.ZodType<SubMap<T>>,
+    projectId: string,
+  ): Promise<void> {
+    await mutateSubMap(key, schema, (all) => {
+      const next = { ...all };
+      delete next[projectId];
+      return next;
+    });
+  }
+
+  async function saveTargetConfig(target: RunTarget, config: RunConfig | null): Promise<void> {
+    if (target.subprojectPath === null) {
+      await writeEntry(CONFIGS_KEY, configsSchema, target.projectId, config);
+    } else {
+      await writeSubEntry(
+        SUB_CONFIGS_KEY,
+        subConfigsSchema,
+        target.projectId,
+        target.subprojectPath,
+        config,
+      );
+    }
+  }
+
+  async function saveRun(target: RunTarget, run: RunRecord): Promise<void> {
+    if (target.subprojectPath === null) {
+      await writeEntry(RUNS_KEY, runsSchema, target.projectId, run);
+    } else {
+      await writeSubEntry(SUB_RUNS_KEY, subRunsSchema, target.projectId, target.subprojectPath, run);
+    }
     bb.realtime.publish(RUNS_CHANGED, null);
   }
 
-  async function projectRun(
-    projectId: string,
-  ): Promise<{ config: RunConfig | null; run: RunRecord | null }> {
+  async function projectRun(target: RunTarget): Promise<{
+    config: RunConfig | null;
+    run: RunRecord | null;
+  }> {
+    if (target.subprojectPath === null) {
+      const [configs, runs] = await Promise.all([
+        read(CONFIGS_KEY, configsSchema),
+        read(RUNS_KEY, runsSchema),
+      ]);
+      return { config: configs[target.projectId] ?? null, run: runs[target.projectId] ?? null };
+    }
     const [configs, runs] = await Promise.all([
-      read(CONFIGS_KEY, configsSchema),
-      read(RUNS_KEY, runsSchema),
+      read(SUB_CONFIGS_KEY, subConfigsSchema),
+      read(SUB_RUNS_KEY, subRunsSchema),
     ]);
-    return { config: configs[projectId] ?? null, run: runs[projectId] ?? null };
+    return {
+      config: configs[target.projectId]?.[target.subprojectPath] ?? null,
+      run: runs[target.projectId]?.[target.subprojectPath] ?? null,
+    };
   }
 
   async function projectFolder(projectId: string): Promise<{ hostId: string; path: string }> {
@@ -135,13 +231,17 @@ export function createProjectTools(bb: BbPluginApi) {
     where: { hostId: string; path: string },
     command: string,
     title: string,
+    target: RunTarget,
   ) {
+    const parts = [where.path.replace(/[/\\]+$/, "")];
+    if (target.subprojectPath !== null) parts.push(target.subprojectPath);
+    if (config.folder) parts.push(config.folder);
     return bb.sdk.terminals.create({
       ...TERMINAL_SIZE,
       scope: {
         kind: "host_path",
         hostId: where.hostId,
-        cwd: config.folder ? `${where.path.replace(/[/\\]+$/, "")}/${config.folder}` : where.path,
+        cwd: parts.join("/"),
       },
       start: { mode: "command", command },
       title,
@@ -155,20 +255,35 @@ export function createProjectTools(bb: BbPluginApi) {
   }
 
   /** Bring one stored run up to date with its terminal. */
-  async function refresh(projectId: string): Promise<RunRecord | null> {
-    const { config, run } = await projectRun(projectId);
+  async function refresh(target: RunTarget): Promise<RunRecord | null> {
+    const { config, run } = await projectRun(target);
     if (!run || run.status !== "running") return run;
     const next = nextRun(run, await terminalOf(run), Boolean(config?.stopCommand));
-    if (next !== run) await saveRun(projectId, next);
+    if (next !== run) await saveRun(target, next);
     return next;
   }
 
   /** Projects left "in the background" did not survive a restart of the computer. */
   async function forgetBeforeBoot(): Promise<void> {
-    for (const [projectId, run] of Object.entries(await read(RUNS_KEY, runsSchema))) {
+    const [runs, subRuns] = await Promise.all([
+      read(RUNS_KEY, runsSchema),
+      read(SUB_RUNS_KEY, subRunsSchema),
+    ]);
+    const entries: Array<[RunTarget, RunRecord]> = [
+      ...Object.entries(runs).map(
+        ([projectId, run]) => [{ projectId, subprojectPath: null }, run] as [RunTarget, RunRecord],
+      ),
+      ...Object.entries(subRuns).flatMap(([projectId, byPath]) =>
+        Object.entries(byPath).map(
+          ([path, run]) =>
+            [{ projectId, subprojectPath: path }, run] as [RunTarget, RunRecord],
+        ),
+      ),
+    ];
+    for (const [target, run] of entries) {
       if (run.status !== "background") continue;
       const { bootedAt } = await host.call("bootedAt", null, { hostId: run.hostId });
-      if (run.startedAt < bootedAt) await saveRun(projectId, { ...run, status: "stopped", problem: null });
+      if (run.startedAt < bootedAt) await saveRun(target, { ...run, status: "stopped", problem: null });
     }
   }
 
@@ -180,29 +295,47 @@ export function createProjectTools(bb: BbPluginApi) {
     } catch (cause) {
       if (!isNotFound(cause)) throw cause;
     }
-    const { run } = await projectRun(projectId);
-    if (run?.status === "running") {
+    const close = async (run: RunRecord | null | undefined) => {
+      if (run?.status !== "running") return;
       await bb.sdk.terminals.close({ terminalId: run.terminalId, mode: "force" }).catch((cause) => {
         if (!isNotFound(cause)) throw cause;
       });
-    }
+    };
+    const [projectRunData, subRuns] = await Promise.all([
+      projectRun({ projectId, subprojectPath: null }),
+      read(SUB_RUNS_KEY, subRunsSchema),
+    ]);
+    await close(projectRunData.run);
+    for (const run of Object.values(subRuns[projectId] ?? {})) await close(run);
     await writeEntry(RUNS_KEY, runsSchema, projectId, null);
     await writeEntry(CONFIGS_KEY, configsSchema, projectId, null);
     await writeEntry(HIDDEN_KEY, hiddenSchema, projectId, null);
+    await deleteSubProjectEntry(SUB_RUNS_KEY, subRunsSchema, projectId);
+    await deleteSubProjectEntry(SUB_CONFIGS_KEY, subConfigsSchema, projectId);
     bb.realtime.publish(RUNS_CHANGED, null);
     return true;
   }
 
-  async function start(projectId: string): Promise<void> {
-    const { config } = await projectRun(projectId);
+  async function start(target: RunTarget): Promise<void> {
+    const { config } = await projectRun(target);
     if (!config) throw new Error("Set a start command first.");
-    if (isActive(await refresh(projectId))) return;
+    if (isActive(await refresh(target))) return;
     const [where, project] = await Promise.all([
-      projectFolder(projectId),
-      bb.sdk.projects.get({ projectId }),
+      projectFolder(target.projectId),
+      bb.sdk.projects.get({ projectId: target.projectId }),
     ]);
-    const terminal = await openTerminal(config, where, config.command, `Run ${project.name}`.slice(0, 80));
-    await saveRun(projectId, {
+    const name =
+      target.subprojectPath === null
+        ? project.name
+        : (target.subprojectPath.split(/[/\\]/).pop() ?? target.subprojectPath);
+    const terminal = await openTerminal(
+      config,
+      where,
+      config.command,
+      `Run ${name}`.slice(0, 80),
+      target,
+    );
+    await saveRun(target, {
       terminalId: terminal.id,
       hostId: where.hostId,
       startedAt: Date.now(),
@@ -212,8 +345,14 @@ export function createProjectTools(bb: BbPluginApi) {
     wake();
   }
 
-  async function runStopCommand(projectId: string, config: RunConfig, command: string): Promise<void> {
-    const terminal = await openTerminal(config, await projectFolder(projectId), command, "Stop project");
+  async function runStopCommand(target: RunTarget, config: RunConfig, command: string): Promise<void> {
+    const terminal = await openTerminal(
+      config,
+      await projectFolder(target.projectId),
+      command,
+      "Stop project",
+      target,
+    );
     const deadline = Date.now() + STOP_COMMAND_TIMEOUT_MS;
     let session = terminal;
     while (session.status !== "exited") {
@@ -230,13 +369,13 @@ export function createProjectTools(bb: BbPluginApi) {
     }
   }
 
-  async function stop(projectId: string): Promise<void> {
-    const run = await refresh(projectId);
+  async function stop(target: RunTarget): Promise<void> {
+    const run = await refresh(target);
     if (!run || !isActive(run)) return;
-    const { config } = await projectRun(projectId);
+    const { config } = await projectRun(target);
     let failure: unknown = null;
     if (config?.stopCommand) {
-      await runStopCommand(projectId, config, config.stopCommand).catch((cause) => {
+      await runStopCommand(target, config, config.stopCommand).catch((cause) => {
         failure = cause;
       });
     }
@@ -249,11 +388,11 @@ export function createProjectTools(bb: BbPluginApi) {
       // Only the stop command could end it, so it is still running.
       throw failure;
     }
-    await saveRun(projectId, { ...run, status: "stopped", problem: null });
+    await saveRun(target, { ...run, status: "stopped", problem: null });
     if (failure) throw failure;
   }
 
-  // Looks at the terminals only while a project runs.
+  // Looks at the terminals only while a target runs.
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
   function wake(): void {
@@ -262,11 +401,27 @@ export function createProjectTools(bb: BbPluginApi) {
       void (async () => {
         let watching = false;
         try {
-          for (const [projectId, run] of Object.entries(await read(RUNS_KEY, runsSchema))) {
+          const [runs, subRuns] = await Promise.all([
+            read(RUNS_KEY, runsSchema),
+            read(SUB_RUNS_KEY, subRunsSchema),
+          ]);
+          const entries: Array<[RunTarget, RunRecord]> = [
+            ...Object.entries(runs).map(
+              ([projectId, run]) =>
+                [{ projectId, subprojectPath: null }, run] as [RunTarget, RunRecord],
+            ),
+            ...Object.entries(subRuns).flatMap(([projectId, byPath]) =>
+              Object.entries(byPath).map(
+                ([path, run]) =>
+                  [{ projectId, subprojectPath: path }, run] as [RunTarget, RunRecord],
+              ),
+            ),
+          ];
+          for (const [target, run] of entries) {
             if (run.status !== "running") continue;
             watching = true;
-            await inOrder(projectId, async () => {
-              if (!(await forgetDeleted(projectId))) await refresh(projectId);
+            await inOrder(targetQueueKey(target), async () => {
+              if (!(await forgetDeleted(target.projectId))) await refresh(target);
             });
           }
         } catch (cause) {
@@ -283,6 +438,8 @@ export function createProjectTools(bb: BbPluginApi) {
     const known = await Promise.all([
       read(CONFIGS_KEY, configsSchema),
       read(RUNS_KEY, runsSchema),
+      read(SUB_CONFIGS_KEY, subConfigsSchema),
+      read(SUB_RUNS_KEY, subRunsSchema),
       read(HIDDEN_KEY, hiddenSchema),
     ]);
     for (const projectId of new Set(known.flatMap((entries) => Object.keys(entries)))) {
@@ -321,27 +478,52 @@ export function createProjectTools(bb: BbPluginApi) {
         }
         return { projects };
       },
-      run_configure: ({ projectId, config }: Input<"run_configure">) =>
-        inOrder(projectId, async () => {
-          if (config === null && isActive(await refresh(projectId))) {
+      subproject_runs_list: async ({ projectId }: Input<"subproject_runs_list">) => {
+        const [configs, runs] = await Promise.all([
+          read(SUB_CONFIGS_KEY, subConfigsSchema),
+          read(SUB_RUNS_KEY, subRunsSchema),
+        ]);
+        const paths = new Set([
+          ...Object.keys(configs[projectId] ?? {}),
+          ...Object.keys(runs[projectId] ?? {}),
+        ]);
+        const result: Record<string, ProjectRun> = {};
+        for (const path of paths) {
+          result[path] = {
+            config: configs[projectId]?.[path] ?? null,
+            run: runs[projectId]?.[path] ?? null,
+          };
+        }
+        return { runs: result };
+      },
+      run_configure: ({ projectId, subprojectPath, config }: Input<"run_configure">) => {
+        const target = targetOf({ projectId, subprojectPath });
+        return inOrder(targetQueueKey(target), async () => {
+          if (config === null && isActive(await refresh(target))) {
             throw new Error("Stop the project before removing its command.");
           }
-          await writeEntry(CONFIGS_KEY, configsSchema, projectId, config);
+          await saveTargetConfig(target, config);
           bb.realtime.publish(RUNS_CHANGED, null);
-          return projectRun(projectId);
-        }),
-      run_start: ({ projectId }: Input<"run_start">) =>
-        inOrder(projectId, async () => {
-          await start(projectId);
-          return projectRun(projectId);
-        }),
-      run_stop: ({ projectId }: Input<"run_stop">) =>
-        inOrder(projectId, async () => {
-          await stop(projectId);
-          return projectRun(projectId);
-        }),
-      run_output: async ({ projectId }: Input<"run_output">) => {
-        const { run } = await projectRun(projectId);
+          return projectRun(target);
+        });
+      },
+      run_start: ({ projectId, subprojectPath }: Input<"run_start">) => {
+        const target = targetOf({ projectId, subprojectPath });
+        return inOrder(targetQueueKey(target), async () => {
+          await start(target);
+          return projectRun(target);
+        });
+      },
+      run_stop: ({ projectId, subprojectPath }: Input<"run_stop">) => {
+        const target = targetOf({ projectId, subprojectPath });
+        return inOrder(targetQueueKey(target), async () => {
+          await stop(target);
+          return projectRun(target);
+        });
+      },
+      run_output: async ({ projectId, subprojectPath }: Input<"run_output">) => {
+        const target = targetOf({ projectId, subprojectPath });
+        const { run } = await projectRun(target);
         if (!run) return { text: "", truncated: false };
         return outputOf(run.terminalId).catch((cause) => {
           if (isNotFound(cause)) return { text: "", truncated: false };

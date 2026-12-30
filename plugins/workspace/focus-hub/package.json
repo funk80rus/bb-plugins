@@ -1,11 +1,12 @@
 {
   "name": "bb-plugin-focus-hub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
     "sidebar",
     "projects",
+    "subprojects",
     "history",
     "auto-archive",
     "usage-bar"
@@ -16,7 +17,7 @@
   },
   "bb": {
     "name": "Focus Hub",
-    "description": "Organize threads into Focus, Projects, and History tabs with auto-archive, quick completion, custom icons, project start buttons, subproject updates, and an inline usage bar.",
+    "description": "Organize threads into Focus, Projects, and History tabs with auto-archive, quick completion, custom icons, project and subproject start buttons, subproject updates, and an inline usage bar.",
     "branding": {
       "icon": "PanelLeft"
     },
@@ -63,7 +64,7 @@
     "tailwind-merge": "^3.7.3",
     "vaul": "^1.1.2"
   },
-  "description": "Organize threads into Focus, Projects, and History tabs with auto-archive, quick completion, custom icons, project start buttons, subproject updates, and an inline usage bar.",
+  "description": "Organize threads into Focus, Projects, and History tabs with auto-archive, quick completion, custom icons, project and subproject start buttons, subproject updates, and an inline usage bar.",
   "repository": {
     "type": "git",
     "url": "https://github.com/funk80rus/bb-plugins.git",

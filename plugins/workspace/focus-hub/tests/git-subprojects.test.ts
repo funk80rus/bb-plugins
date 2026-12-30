@@ -143,6 +143,19 @@ test("a server that does not answer leaves the known state and says so", async (
   await assert.rejects(updateSubproject(root, "../server", { allowUntracked: false }), /outside/);
 });
 
+test("finds a start command the repository advertises", async () => {
+  const { root, tool } = setup();
+  assert.equal((await one(root, false)).startCommand, null);
+  writeFileSync(join(tool, "package.json"), JSON.stringify({ scripts: { dev: "vite" } }));
+  writeFileSync(join(tool, "pnpm-lock.yaml"), "");
+  assert.equal((await one(root, false)).startCommand, "pnpm run dev");
+  rmSync(join(tool, "package.json"));
+  rmSync(join(tool, "pnpm-lock.yaml"));
+  writeFileSync(join(tool, "main.py"), "");
+  const python = (await one(root, false)).startCommand;
+  assert.ok(python?.includes("python") && python.endsWith("main.py"), python ?? "no command");
+});
+
 test("addresses lose credentials", () => {
   assert.equal(repositoryWebUrl("https://user:token@github.com/a/b.git"), "https://github.com/a/b");
   assert.equal(repositoryWebUrl("git@github.com:a/b.git"), "https://github.com/a/b");

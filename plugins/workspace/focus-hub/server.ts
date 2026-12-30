@@ -289,6 +289,14 @@ export default function plugin(bb: BbPluginApi) {
       // Off until set, so that My BB lists it as a switch once it is on.
       default: false,
     },
+    subprojectRunner: {
+      type: "boolean",
+      label: "Start and stop button on subprojects",
+      description:
+        "Show ▶ on runnable Git repositories in a project's subprojects list. It runs the repository's own start command in the background until you press ■.",
+      // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
     autoArchiveEnabled: {
       type: "boolean",
       label: "Auto-archive inactive Focus threads",

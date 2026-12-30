@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Subproject, SubprojectScan, SubprojectState } from "../host-contract";
 
@@ -212,6 +212,61 @@ async function lastFetchAt(folder: string, signal?: AbortSignal): Promise<number
   );
 }
 
+async function exists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function packageManager(folder: string): Promise<string> {
+  for (const [lock, manager] of [
+    ["pnpm-lock.yaml", "pnpm"],
+    ["yarn.lock", "yarn"],
+    ["bun.lockb", "bun"],
+    ["bun.lock", "bun"],
+  ] as const) {
+    if (await exists(join(folder, lock))) return manager;
+  }
+  return "npm";
+}
+
+/** A start command a repository advertises through its own files, or null. */
+async function detectStartCommand(folder: string): Promise<string | null> {
+  try {
+    const manifest: unknown = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
+    const scripts =
+      typeof manifest === "object" && manifest !== null && "scripts" in manifest
+        ? (manifest as { scripts?: unknown }).scripts
+        : null;
+    if (typeof scripts === "object" && scripts !== null) {
+      const names = scripts as Record<string, unknown>;
+      const script = ["dev", "start", "serve"].find(
+        (name) => typeof names[name] === "string" && (names[name] as string).trim().length > 0,
+      );
+      if (script) {
+        const manager = await packageManager(folder);
+        return manager === "npm" && script === "start"
+          ? "npm start"
+          : `${manager} run ${script}`;
+      }
+    }
+  } catch {
+    // Not a Node project.
+  }
+  if (await exists(join(folder, "main.py"))) {
+    const pythons =
+      process.platform === "win32"
+        ? [".venv\\Scripts\\python.exe", "venv\\Scripts\\python.exe"]
+        : [".venv/bin/python", "venv/bin/python"];
+    for (const python of pythons) {
+      if (await exists(join(folder, python))) return `${python} main.py`;
+    }
+    return process.platform === "win32" ? "python main.py" : "python3 main.py";
+  }
+  return null;
+}
+
 async function describe(
   root: string,
   folder: string,
@@ -219,15 +274,17 @@ async function describe(
   error: string | null,
   signal?: AbortSignal,
 ): Promise<Subproject> {
-  const [address, branch, head, target, changes, nestedList, checkedAt] = await Promise.all([
-    tryGit(folder, ["remote", "get-url", remote], { signal }),
-    tryGit(folder, ["symbolic-ref", "--short", "--quiet", "HEAD"], { signal }),
-    git(folder, ["rev-parse", "HEAD"], { signal }),
-    targetRef(folder, remote, signal),
-    localChanges(folder, signal),
-    tryGit(folder, ["submodule", "status", "--recursive"], { signal }),
-    lastFetchAt(folder, signal),
-  ]);
+  const [address, branch, head, target, changes, nestedList, checkedAt, startCommand] =
+    await Promise.all([
+      tryGit(folder, ["remote", "get-url", remote], { signal }),
+      tryGit(folder, ["symbolic-ref", "--short", "--quiet", "HEAD"], { signal }),
+      git(folder, ["rev-parse", "HEAD"], { signal }),
+      targetRef(folder, remote, signal),
+      localChanges(folder, signal),
+      tryGit(folder, ["submodule", "status", "--recursive"], { signal }),
+      lastFetchAt(folder, signal),
+      detectStartCommand(folder),
+    ]);
   const [behind, ownCommits, straight, base] = await Promise.all([
     target ? count(folder, [`HEAD..${target}`], signal) : 0,
     count(folder, ["HEAD", "--not", `--remotes=${remote}`], signal),
@@ -255,6 +312,7 @@ async function describe(
       .split("\n")
       .map((line) => /^[ +\-U]?[0-9a-f]{40,}\s+(.+?)(?:\s+\([^)]*\))?$/.exec(line)?.[1])
       .filter((path): path is string => Boolean(path)),
+    startCommand,
     state: classify({
       hasTarget: target !== null,
       behind,

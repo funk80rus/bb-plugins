@@ -39,6 +39,8 @@ export const subprojectSchema = z.object({
   untrackedFiles: z.number(),
   /** Repositories inside this one; they move together with it. */
   nested: z.array(z.string()),
+  /** A start command found from the repository's own files, if it can be run. */
+  startCommand: z.string().nullable(),
   state: subprojectStateSchema,
   /** When the server was last asked, as the repository itself remembers it. */
   checkedAt: z.number().nullable(),

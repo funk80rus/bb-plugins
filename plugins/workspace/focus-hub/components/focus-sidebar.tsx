@@ -68,6 +68,7 @@ export function FocusSidebar({
   const projectTools = useProjectTools({
     runnerEnabled: settingsValues?.projectRunner === true,
     subprojectsEnabled: settingsValues?.subprojects === true,
+    subprojectRunnerEnabled: settingsValues?.subprojectRunner === true,
   });
   const activeProjectIcons = useMemo(
     () => (customIconsEnabled ? state.projectIcons : {}),

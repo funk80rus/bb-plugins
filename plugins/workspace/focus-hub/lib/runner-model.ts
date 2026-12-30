@@ -1,20 +1,24 @@
 import { z } from "zod";
 
-export const runConfigSchema = z.object({
-  command: z.string().trim().min(1).max(4000),
-  /** Runs before the project is stopped; needed when `command` returns at once. */
-  stopCommand: z.string().trim().min(1).max(4000).nullable(),
-  /** Folder inside the project; null for the project folder itself. */
-  folder: z
+const insidePath = (message: string) =>
+  z
     .string()
     .trim()
     .min(1)
     .max(500)
     .refine(
       (value) => !/^([/\\~]|[a-z]:)/i.test(value) && !value.split(/[/\\]/).includes(".."),
-      "Use a folder inside the project",
-    )
-    .nullable(),
+      message,
+    );
+
+export const subprojectPathSchema = insidePath("Use a subproject inside the project");
+
+export const runConfigSchema = z.object({
+  command: z.string().trim().min(1).max(4000),
+  /** Runs before the project is stopped; needed when `command` returns at once. */
+  stopCommand: z.string().trim().min(1).max(4000).nullable(),
+  /** Folder inside the project (or inside the subproject); null for its own folder. */
+  folder: insidePath("Use a folder inside the project").nullable(),
 });
 export type RunConfig = z.infer<typeof runConfigSchema>;
 

@@ -18,6 +18,7 @@ type Runs = Readonly<Record<string, ProjectRun>>;
 export interface ProjectTools {
   runnerEnabled: boolean;
   subprojectsEnabled: boolean;
+  subprojectRunnerEnabled: boolean;
   runs: Runs;
   /** Projects being started or stopped right now. */
   busy: ReadonlySet<string>;
@@ -38,9 +39,11 @@ export const isRunning = (projectRun: ProjectRun | undefined): boolean =>
 export function useProjectTools({
   runnerEnabled,
   subprojectsEnabled,
+  subprojectRunnerEnabled,
 }: {
   runnerEnabled: boolean;
   subprojectsEnabled: boolean;
+  subprojectRunnerEnabled: boolean;
 }) {
   const rpc = useRpc<typeof rpcContract>();
   const [runs, setRuns] = useState<Runs>({});
@@ -83,6 +86,7 @@ export function useProjectTools({
     () => ({
       runnerEnabled,
       subprojectsEnabled,
+      subprojectRunnerEnabled,
       runs,
       busy,
       onToggleRun: (project) => {
@@ -95,7 +99,7 @@ export function useProjectTools({
       onShowOutput: (project) => setDialog({ kind: "output", project }),
       onShowSubprojects: (project) => setDialog({ kind: "subprojects", project }),
     }),
-    [runnerEnabled, subprojectsEnabled, runs, busy, act],
+    [runnerEnabled, subprojectsEnabled, subprojectRunnerEnabled, runs, busy, act],
   );
 
   return { tools, dialog, setDialog, setRuns, start: (id: string) => act(id, "run_start") };
@@ -171,13 +175,21 @@ export function ProjectToolsDialogs({
   const close = () => setDialog(null);
 
   if (dialog.kind === "subprojects") {
-    return <SubprojectsDialog key={project.id} project={project} onClose={close} onNavigate={onNavigate} />;
+    return (
+      <SubprojectsDialog
+        key={project.id}
+        project={project}
+        runnerEnabled={tools.subprojectRunnerEnabled}
+        onClose={close}
+        onNavigate={onNavigate}
+      />
+    );
   }
   if (dialog.kind === "output") {
     return (
       <RunOutputDialog
         key={project.id}
-        project={project}
+        target={{ projectId: project.id, name: project.name }}
         projectRun={projectRun}
         busy={tools.busy.has(project.id)}
         onToggle={() => tools.onToggleRun(project)}
@@ -189,7 +201,7 @@ export function ProjectToolsDialogs({
   return (
     <RunSettingsDialog
       key={project.id}
-      project={project}
+      target={{ projectId: project.id, name: project.name }}
       projectRun={projectRun}
       onSaved={(next, startNow) => {
         setRuns((prev) => ({ ...prev, [project.id]: next }));

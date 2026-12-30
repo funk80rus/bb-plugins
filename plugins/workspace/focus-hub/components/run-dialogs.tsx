@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   experimental_showErrorToast as showErrorToast,
   useRpc,
-  type PluginSidebarProject,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +18,17 @@ import { runConfigSchema } from "@/lib/runner-model";
 import type { rpcContract } from "../server";
 
 const OUTPUT_REFRESH_MS = 2_000;
+
+export interface RunDialogTarget {
+  projectId: string;
+  name: string;
+  subprojectPath?: string | null;
+}
+
+const inputOf = (target: RunDialogTarget) =>
+  target.subprojectPath
+    ? { projectId: target.projectId, subprojectPath: target.subprojectPath }
+    : { projectId: target.projectId };
 
 const isActive = (projectRun: ProjectRun | undefined) =>
   projectRun?.run?.status === "running" || projectRun?.run?.status === "background";
@@ -44,20 +54,22 @@ function Field({
 }
 
 export function RunSettingsDialog({
-  project,
+  target,
   projectRun,
+  initialCommand,
   onSaved,
   onClose,
 }: {
-  project: PluginSidebarProject;
+  target: RunDialogTarget;
   projectRun: ProjectRun | undefined;
+  initialCommand?: string | null;
   onSaved: (next: ProjectRun, startNow: boolean) => void;
   onClose: () => void;
 }) {
   const rpc = useRpc<typeof rpcContract>();
   const saved = projectRun?.config ?? null;
   const active = isActive(projectRun);
-  const [command, setCommand] = useState(saved?.command ?? "");
+  const [command, setCommand] = useState(saved?.command ?? initialCommand ?? "");
   const [stopCommand, setStopCommand] = useState(saved?.stopCommand ?? "");
   const [folder, setFolder] = useState(saved?.folder ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -74,7 +86,7 @@ export function RunSettingsDialog({
     if (submitting) return;
     setSubmitting(true);
     try {
-      onSaved(await rpc.call("run_configure", { projectId: project.id, config }), startNow);
+      onSaved(await rpc.call("run_configure", { ...inputOf(target), config }), startNow);
     } catch (error) {
       showErrorToast({ error, fallbackMessage: "Could not save the run settings" });
       setSubmitting(false);
@@ -90,7 +102,7 @@ export function RunSettingsDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Run {project.name}</DialogTitle>
+          <DialogTitle>Run {target.name}</DialogTitle>
           <DialogDescription>
             ▶ runs this command in the background, ■ ends it and everything it started.
           </DialogDescription>
@@ -98,7 +110,11 @@ export function RunSettingsDialog({
         <form onSubmit={submit} className="space-y-3">
           <Field
             label="Start command"
-            hint="Runs in the project folder."
+            hint={
+              target.subprojectPath
+                ? "Runs in the subproject folder."
+                : "Runs in the project folder."
+            }
             autoFocus
             value={command}
             onChange={(event) => setCommand(event.target.value)}
@@ -115,8 +131,12 @@ export function RunSettingsDialog({
             label="Folder (optional)"
             hint={
               folderProblem
-                ? "Use a folder inside the project, such as web."
-                : "When the command runs in a folder inside the project."
+                ? target.subprojectPath
+                  ? "Use a folder inside the subproject, such as web."
+                  : "Use a folder inside the project, such as web."
+                : target.subprojectPath
+                  ? "When the command runs in a folder inside the subproject."
+                  : "When the command runs in a folder inside the project."
             }
             aria-invalid={folderProblem}
             value={folder}
@@ -168,14 +188,14 @@ function runStatusText(projectRun: ProjectRun | undefined): string {
 }
 
 export function RunOutputDialog({
-  project,
+  target,
   projectRun,
   busy,
   onToggle,
   onEdit,
   onClose,
 }: {
-  project: PluginSidebarProject;
+  target: RunDialogTarget;
   projectRun: ProjectRun | undefined;
   busy: boolean;
   onToggle: () => void;
@@ -195,7 +215,7 @@ export function RunOutputDialog({
     let timer: number | undefined;
     const load = async () => {
       try {
-        const next = await rpc.call("run_output", { projectId: project.id });
+        const next = await rpc.call("run_output", inputOf(target));
         if (cancelled) return;
         setOutput((prev) =>
           prev?.text === next.text && prev.truncated === next.truncated ? prev : next,
@@ -211,7 +231,7 @@ export function RunOutputDialog({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [rpc, project.id, live, startedAt]);
+  }, [rpc, target.projectId, target.subprojectPath, live, startedAt]);
 
   // Stay at the newest line unless the user scrolled up.
   useEffect(() => {
@@ -223,7 +243,7 @@ export function RunOutputDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{project.name}: output</DialogTitle>
+          <DialogTitle>{target.name}: output</DialogTitle>
           <DialogDescription>{runStatusText(projectRun)}</DialogDescription>
         </DialogHeader>
         <pre

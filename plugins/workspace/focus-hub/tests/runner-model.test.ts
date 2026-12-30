@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextRun, plainOutput, runConfigSchema, type RunRecord } from "../lib/runner-model.ts";
+import {
+  nextRun,
+  plainOutput,
+  runConfigSchema,
+  subprojectPathSchema,
+  type RunRecord,
+} from "../lib/runner-model.ts";
 
 const run: RunRecord = { terminalId: "t", hostId: "h", startedAt: 1, status: "running", problem: null };
 const exited = (exitCode: number | null, closeReason = "process-exit") =>
@@ -21,6 +27,13 @@ test("the folder stays inside the project", () => {
   const folder = (value: string) => runConfigSchema.safeParse({ command: "x", stopCommand: null, folder: value }).success;
   assert.ok(folder("web/app"));
   for (const bad of ["/etc", "../other", "web/../../x", "~/x", "C:\\x"]) assert.ok(!folder(bad), bad);
+});
+
+test("the subproject stays inside the project", () => {
+  assert.ok(subprojectPathSchema.safeParse("tools/Tomba2Edit").success);
+  for (const bad of ["/etc", "../other", "tools/../../x", "~/x", "C:\\x"]) {
+    assert.ok(!subprojectPathSchema.safeParse(bad).success, bad);
+  }
 });
 
 test("terminal output becomes plain text", () => {
