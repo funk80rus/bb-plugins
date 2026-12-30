@@ -395,9 +395,18 @@ export function createProjectTools(bb: BbPluginApi) {
   // Looks at the terminals only while a target runs.
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  const stopWatching = () => {
+    disposed = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
   function wake(): void {
     if (disposed || timer !== null) return;
     timer = setTimeout(() => {
+      timer = null;
+      if (disposed) return;
       void (async () => {
         let watching = false;
         try {
@@ -425,11 +434,13 @@ export function createProjectTools(bb: BbPluginApi) {
             });
           }
         } catch (cause) {
-          bb.log.warn(`Could not check running projects: ${cause instanceof Error ? cause.message : String(cause)}`);
-          watching = true;
+          const message = cause instanceof Error ? cause.message : String(cause);
+          bb.log.warn(`Could not check running projects: ${message}`);
+          // A stale handle belongs to a service that was replaced; stop instead of retrying forever.
+          const stale = /stale API handle/.test(message);
+          watching = !stale;
         }
-        timer = null;
-        if (watching) wake();
+        if (!disposed && watching) wake();
       })();
     }, WATCH_MS);
   }
@@ -450,8 +461,10 @@ export function createProjectTools(bb: BbPluginApi) {
 
   bb.background.service("running-projects", {
     async start(signal) {
+      if (signal.aborted) stopWatching();
+      else signal.addEventListener("abort", stopWatching, { once: true });
       await tidy().catch((cause) => bb.log.warn(`Could not tidy up project runs: ${String(cause)}`));
-      wake();
+      if (!signal.aborted) wake();
       await new Promise<void>((done) => {
         if (signal.aborted) done();
         else signal.addEventListener("abort", () => done(), { once: true });
