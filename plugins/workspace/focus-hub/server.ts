@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { archiveInactiveThreads } from "./lib/auto-archive";
+import { createProjectTools, projectToolsContract } from "./lib/project-tools";
 
 export const tabSchema = z.enum(["focus", "projects", "history"]);
 export type SidebarTab = z.infer<typeof tabSchema>;
@@ -121,6 +122,7 @@ const bbProviderUsageRawSchema = z.object({
 });
 
 export const rpcContract = defineRpcContract({
+  ...projectToolsContract,
   get_state: {
     input: z.null(),
     output: sidebarStateSchema,
@@ -271,6 +273,22 @@ export default function plugin(bb: BbPluginApi) {
       // Off until set, so that My BB lists it as a switch once it is on.
       default: false,
     },
+    projectRunner: {
+      type: "boolean",
+      label: "Start and stop button on projects",
+      description:
+        "Show ▶ on projects in the Projects tab. It runs the project's own start command in the background until you press ■.",
+      // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
+    subprojects: {
+      type: "boolean",
+      label: "Subprojects in the project menu",
+      description:
+        "List the Git repositories inside a project, check them for new commits and update the ones you haven't changed.",
+      // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
     autoArchiveEnabled: {
       type: "boolean",
       label: "Auto-archive inactive Focus threads",
@@ -396,7 +414,10 @@ export default function plugin(bb: BbPluginApi) {
     }
   }
 
+  const projectTools = createProjectTools(bb);
+
   bb.rpc.register(rpcContract, {
+    ...projectTools.handlers,
     get_state: () => readState(),
     update_state: (patch) =>
       mutateState((state) => ({
@@ -562,6 +583,7 @@ export default function plugin(bb: BbPluginApi) {
   bb.events.on("thread.failed", scheduleUsageRefresh);
 
   return () => {
+    projectTools.dispose();
     clearTimeout(startupArchiveTimer);
     if (usageTimer !== null) clearTimeout(usageTimer);
   };

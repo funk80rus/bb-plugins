@@ -19,6 +19,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { ProjectGroup, ProjectsSort } from "../server";
+import { RunControl, isRunning, type ProjectTools } from "./project-tools";
 import {
   PERSONAL_GROUP_ID,
   getRootThreads,
@@ -48,6 +49,7 @@ function ProjectFolderRow({
   childrenByParentId,
   activeThreadId,
   quickCompleteEnabled,
+  tools,
   onToggleExpand,
   onAssignGroup,
   onToggleHidden,
@@ -67,6 +69,7 @@ function ProjectFolderRow({
   childrenByParentId: ReadonlyMap<string, readonly PluginSidebarThread[]>;
   activeThreadId: string | null;
   quickCompleteEnabled: boolean;
+  tools: ProjectTools;
   onToggleExpand: () => void;
   onAssignGroup: (groupId: string | null) => void;
   onToggleHidden: (hidden: boolean) => void;
@@ -83,6 +86,11 @@ function ProjectFolderRow({
     ? threads
     : threads.slice(0, PROJECT_THREAD_PREVIEW);
   const hasMore = threads.length > PROJECT_THREAD_PREVIEW;
+
+  // The personal project is not a folder of code.
+  const runnable = tools.runnerEnabled && !project.isPersonal;
+  const hasSubprojects = tools.subprojectsEnabled && !project.isPersonal;
+  const projectRun = tools.runs[project.id];
 
   const handleIconFileSelected = async (file: File | undefined) => {
     if (!file) return;
@@ -131,6 +139,8 @@ function ProjectFolderRow({
         <div
           className={cn(
             "hidden shrink-0 items-center gap-0.5 group-hover/proj:flex",
+            // No hover on a phone, and the menu is the only way to these tools.
+            (runnable || hasSubprojects) && "[@media(hover:none)]:flex",
             menuOpen && "flex",
           )}
         >
@@ -142,7 +152,7 @@ function ProjectFolderRow({
               navigate.toCompose({ projectId: project.id, focusPrompt: true });
               onNavigate();
             }}
-            className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-border/70 hover:text-sidebar-foreground"
+            className="inline-flex size-5 [@media(hover:none)]:size-7 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-border/70 hover:text-sidebar-foreground"
           >
             <Icon name="Plus" aria-hidden className="size-3.5" />
           </button>
@@ -152,7 +162,7 @@ function ProjectFolderRow({
               <button
                 type="button"
                 aria-label={`${project.name} actions`}
-                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-border/70 hover:text-sidebar-foreground"
+                className="inline-flex size-5 [@media(hover:none)]:size-7 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-border/70 hover:text-sidebar-foreground"
               >
                 <Icon name="MoreHorizontal" aria-hidden className="size-3.5" />
               </button>
@@ -170,6 +180,27 @@ function ProjectFolderRow({
                 <Icon name="MessageSquarePlus" aria-hidden className="size-3.5" />
                 <span>New thread</span>
               </DropdownMenuItem>
+
+              {runnable ? (
+                <DropdownMenuItem onSelect={() => tools.onEditRun(project)}>
+                  <Icon name="Play" aria-hidden className="size-3.5" />
+                  <span>Run settings…</span>
+                </DropdownMenuItem>
+              ) : null}
+              {projectRun?.run && (runnable || isRunning(projectRun)) ? (
+                <DropdownMenuItem onSelect={() => tools.onShowOutput(project)}>
+                  <Icon name="Terminal" aria-hidden className="size-3.5" />
+                  <span>Run output</span>
+                </DropdownMenuItem>
+              ) : null}
+              {hasSubprojects ? (
+                <DropdownMenuItem
+                  onSelect={() => tools.onShowSubprojects(project)}
+                >
+                  <Icon name="GitBranch" aria-hidden className="size-3.5" />
+                  <span>Subprojects…</span>
+                </DropdownMenuItem>
+              ) : null}
 
               {groups.length > 0 ? (
                 <DropdownMenuSub>
@@ -255,6 +286,9 @@ function ProjectFolderRow({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        {/* Last, so ■ stays in place when the hover buttons appear. */}
+        <RunControl project={project} tools={tools} forceVisible={menuOpen} />
       </div>
 
       {expanded ? (
@@ -319,6 +353,7 @@ export function ProjectsTab({
   removedProjectIds,
   allowRemoveProjects,
   quickCompleteEnabled,
+  tools,
   archived,
   expandedProjectIds,
   hiddenSectionExpanded,
@@ -355,6 +390,7 @@ export function ProjectsTab({
   removedProjectIds: readonly string[];
   allowRemoveProjects: boolean;
   quickCompleteEnabled: boolean;
+  tools: ProjectTools;
   archived: PluginSidebarThreadsState["experimental_archived"];
   expandedProjectIds: readonly string[];
   hiddenSectionExpanded: boolean;
@@ -631,6 +667,7 @@ export function ProjectsTab({
                         childrenByParentId={childrenByParentId}
                         activeThreadId={activeThreadId}
                         quickCompleteEnabled={quickCompleteEnabled}
+                        tools={tools}
                         onToggleExpand={() =>
                           onToggleProjectExpanded(project.id)
                         }
@@ -695,6 +732,7 @@ export function ProjectsTab({
                     childrenByParentId={childrenByParentId}
                     activeThreadId={activeThreadId}
                     quickCompleteEnabled={quickCompleteEnabled}
+                    tools={tools}
                     onToggleExpand={() => onToggleProjectExpanded(project.id)}
                     onAssignGroup={(groupId) =>
                       onAssignProjectGroup(project.id, groupId)

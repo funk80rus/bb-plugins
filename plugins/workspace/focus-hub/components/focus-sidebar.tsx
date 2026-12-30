@@ -27,6 +27,7 @@ import {
 import { FocusTab } from "./focus-tab";
 import { HistoryTab } from "./history-tab";
 import { GroupNameDialog, NewProjectDialog } from "./new-project-dialog";
+import { ProjectToolsDialogs, useProjectTools } from "./project-tools";
 import { ProjectsTab } from "./projects-tab";
 import { UpdateChecksDock } from "./update-checks-dock";
 
@@ -64,6 +65,10 @@ export function FocusSidebar({
   const customIconsEnabled = settingsValues?.customProjectIcons === true;
   const allowRemoveProjects = settingsValues?.allowRemoveProjects === true;
   const quickCompleteEnabled = settingsValues?.quickCompleteButton === true;
+  const projectTools = useProjectTools({
+    runnerEnabled: settingsValues?.projectRunner === true,
+    subprojectsEnabled: settingsValues?.subprojects === true,
+  });
   const activeProjectIcons = useMemo(
     () => (customIconsEnabled ? state.projectIcons : {}),
     [customIconsEnabled, state.projectIcons],
@@ -462,6 +467,7 @@ export function FocusSidebar({
           removedProjectIds={activeRemovedProjectIds}
           allowRemoveProjects={allowRemoveProjects}
           quickCompleteEnabled={quickCompleteEnabled}
+          tools={projectTools.tools}
           archived={snapshot.experimental_archived}
           expandedProjectIds={state.expandedProjectIds}
           hiddenSectionExpanded={state.hiddenSectionExpanded}
@@ -518,6 +524,8 @@ export function FocusSidebar({
         quickCompleteEnabled={quickCompleteEnabled}
         onNavigate={onNavigate}
       />
+
+      <ProjectToolsDialogs state={projectTools} onNavigate={onNavigate} />
 
       {/* New project dialog */}
       <NewProjectDialog
