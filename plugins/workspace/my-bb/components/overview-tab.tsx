@@ -95,30 +95,39 @@ export function OverviewTab({
   const { data, error, reload: reloadSummary } = useLoad(
     useCallback(async () => {
       const soft = <T,>(work: Promise<T>) => work.catch(() => null);
-      const [plugins, skills, interfaceChanges, roles, windows, mcp, automations] =
-        await Promise.all([
-          sdk.plugins.list(),
-          soft(loadAllSkills(sdk)),
-          soft(rpc.call("interface_changes")),
-          soft(rpc.call("roles")),
-          soft(rpc.call("context_windows")),
-          soft(
-            sdk.plugins.callRpc({
-              pluginId: GATEWAY,
-              method: "connections.list",
-              input: null,
-              outputSchema: listSchema,
-            }),
-          ),
-          soft(
-            sdk.plugins.callRpc({
-              pluginId: AUTOMATIONS,
-              method: "automations_overview",
-              input: null,
-              outputSchema: overviewSchema,
-            }),
-          ),
-        ]);
+      const [
+        plugins,
+        skills,
+        interfaceChanges,
+        roles,
+        windows,
+        mcp,
+        localModels,
+        automations,
+      ] = await Promise.all([
+        sdk.plugins.list(),
+        soft(loadAllSkills(sdk)),
+        soft(rpc.call("interface_changes")),
+        soft(rpc.call("roles")),
+        soft(rpc.call("context_windows")),
+        soft(
+          sdk.plugins.callRpc({
+            pluginId: GATEWAY,
+            method: "connections.list",
+            input: null,
+            outputSchema: listSchema,
+          }),
+        ),
+        soft(rpc.call("local_models", { refresh: false })),
+        soft(
+          sdk.plugins.callRpc({
+            pluginId: AUTOMATIONS,
+            method: "automations_overview",
+            input: null,
+            outputSchema: overviewSchema,
+          }),
+        ),
+      ]);
       const mine = plugins.plugins.filter(isMine);
       const updates =
         plugins.plugins.filter(
@@ -193,6 +202,19 @@ export function OverviewTab({
         stats.mcp = {
           value: String(mcp.connections.length),
           hint: on > 0 ? `${on} switched on` : "All switched off",
+        };
+      }
+      if (localModels) {
+        const outdated = localModels.models.filter((m) => m.outdated).length;
+        stats["local-models"] = {
+          value: String(localModels.models.length),
+          hint:
+            outdated > 0
+              ? `${outdated} with updates`
+              : localModels.models.length === 0
+                ? "None installed"
+                : "All up to date",
+          alert: outdated > 0,
         };
       }
       if (automations) {

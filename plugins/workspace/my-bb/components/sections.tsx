@@ -16,6 +16,7 @@ export type SectionPath =
   | "agents"
   | "agents/subagents"
   | "mcp"
+  | "local-models"
   | "automations"
   | "providers"
   | "interface/general"
@@ -38,6 +39,7 @@ export const SECTION_ICONS: Record<SectionPath, string> = {
   "agents/subagents": "Bot",
   providers: "SlidersHorizontal",
   mcp: "Cloud",
+  "local-models": "Laptop",
   automations: "Repeat",
   "interface/general": "Palette",
   "interface/plugins": "Layers",
@@ -73,6 +75,11 @@ const GROUPS: { title: string; icon: string; items: Item[] | SectionPath }[] = [
     ],
   },
   { title: "MCP", icon: SECTION_ICONS.mcp, items: "mcp" },
+  {
+    title: "Local models",
+    icon: SECTION_ICONS["local-models"],
+    items: "local-models",
+  },
   { title: "Automations", icon: SECTION_ICONS.automations, items: "automations" },
   {
     title: "Interface",

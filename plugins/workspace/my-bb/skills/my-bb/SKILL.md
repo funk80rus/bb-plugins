@@ -121,6 +121,16 @@ A server installed from a downloaded folder needs its source in that file:
 `"updates": {"git": "<repository url>"}` or `{"pypi": "<package>"}`. When you
 add such a server, add it too.
 
+## Local models
+
+`bb my-bb local-models [--refresh] [--json]` lists models in `~/AI/Models`
+(configurable via `localModelsDir`) using `models.json` and checks for upstream
+updates (Hugging Face, Git, PyPI). When installing a new local model, add an
+entry in `~/AI/Models/models.json` with `name`, `folder`, `task`, `runtime`,
+`skills`, `installedVersion`, and `updates` (`huggingface`, `git`, or `pypi`).
+My BB → Local models displays installed models, their paths, disk size, linked
+skills, update status, and allows removing a model folder safely.
+
 ## Change log
 
 The log adds what bb cannot know: what was done and why. After any other

@@ -66,6 +66,12 @@ export const MY_BB_SHORTCUT_TARGETS: readonly {
     icon: "Cloud",
   },
   {
+    path: "local-models",
+    label: "Local models",
+    subtitle: "My BB · Models on disk",
+    icon: "Laptop",
+  },
+  {
     path: "automations",
     label: "Automations",
     subtitle: "My BB · Schedules",

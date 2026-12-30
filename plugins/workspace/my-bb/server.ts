@@ -24,6 +24,12 @@ import {
   providerWindowSchema,
 } from "./lib/context-windows";
 import {
+  createLocalModels,
+  localModelsOverviewSchema,
+  resolveModelsDir,
+  updateLocalModelsPrompt,
+} from "./lib/local-models";
+import {
   createMcpUpdates,
   mcpUpdatesSchema,
   MCP_ROOT,
@@ -212,6 +218,26 @@ export const rpcContract = defineRpcContract({
   mcp_updates: {
     input: z.object({ refresh: z.boolean() }),
     output: mcpUpdatesSchema,
+  },
+  local_models: {
+    input: z.object({ refresh: z.boolean() }),
+    output: localModelsOverviewSchema,
+  },
+  delete_local_model: {
+    input: z.object({ id: z.string().min(1).max(200) }),
+    output: z.object({
+      removed: z.boolean(),
+      id: z.string(),
+      path: z.string(),
+      freedBytes: z.number(),
+    }),
+  },
+  /** One agent thread that updates all the named local models. */
+  update_local_models: {
+    input: z.object({
+      models: z.array(z.string().min(1).max(200)).min(1).max(50),
+    }),
+    output: z.object({ threadId: z.string() }),
   },
   /** Codex rate-limit reset credits of this machine's ChatGPT login. */
   codex_resets: {
@@ -441,6 +467,17 @@ export default function plugin(bb: BbPluginApi) {
       // Off until set, so that My BB lists it as a switch once it is on.
       default: false,
     },
+    localModelsDir: {
+      type: "string",
+      label: "Local models folder (empty: ~/AI/Models)",
+      default: "",
+    },
+    localModelsUpdatesCard: {
+      type: "boolean",
+      label: "Local model updates in bb's update card",
+      // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
     updateCardHoverZone: {
       type: "boolean",
       label: "Update card stays open on the way from its button",
@@ -467,6 +504,9 @@ export default function plugin(bb: BbPluginApi) {
     },
   });
   const codexResets = createCodexResets();
+  const localModels = createLocalModels(bb, async () =>
+    resolveModelsDir((await settings.get()).localModelsDir),
+  );
   const roles = createRoles(bb);
   const skillSwitch = createSkillSwitch(bb);
   const skillStore = createSkillStore(bb, skillSwitch);
@@ -736,6 +776,58 @@ export default function plugin(bb: BbPluginApi) {
       return { ok: true as const };
     },
     mcp_updates: ({ refresh }) => mcpUpdates(refresh),
+    local_models: ({ refresh }) => localModels.list(refresh),
+    delete_local_model: ({ id }) =>
+      serialize(async () => {
+        const result = await localModels.remove(id);
+        changed();
+        return result;
+      }),
+    async update_local_models({ models }) {
+      const { models: known, rootDir } = await localModels.list(false);
+      const picked = known.filter(
+        (model) => model.outdated && models.includes(model.id),
+      );
+      if (picked.length === 0) throw new Error("Nothing to update.");
+      const projects = await bb.sdk.projects.list({ includePersonal: true });
+      const { mcpUpdatesProject, mcpUpdatesModel } = await settings.get();
+      const home =
+        projects.find((project) => project.id === mcpUpdatesProject) ??
+        projects.find((project) => project.kind === "personal");
+      if (home === undefined) throw new Error("No personal project.");
+      const { primaryHostId } = await bb.sdk.system.config();
+      if (!primaryHostId) throw new Error("No machine is connected.");
+      const picks = mcpUpdatesModel.trim().match(/^([^/]+)\/(.+)$/);
+      if (mcpUpdatesModel.trim() && !picks)
+        throw new Error("The update model must be <provider>/<model>.");
+      const provider =
+        picks &&
+        (await bb.sdk.providers.list()).find(({ id }) => id === picks[1]);
+      if (picks && !provider)
+        throw new Error(`No provider "${picks[1]}" for the model update.`);
+      const thread = await bb.sdk.threads.spawn({
+        projectId: home.id,
+        ...(picks && { providerId: picks[1]!, model: picks[2]! }),
+        ...(provider &&
+          !provider.capabilities.permissionModes.includes("auto") && {
+            permissionMode: "accept-edits" as const,
+          }),
+        environment: {
+          type: "host",
+          hostId: primaryHostId,
+          workspace:
+            home.kind === "personal"
+              ? { type: "personal" }
+              : { type: "unmanaged", path: null },
+        },
+        title:
+          picked.length === 1
+            ? `Обновление модели: ${picked[0]!.name}`
+            : `Обновление локальных моделей (${picked.length})`,
+        prompt: updateLocalModelsPrompt(picked, rootDir),
+      });
+      return { threadId: thread.id };
+    },
     codex_resets: ({ refresh }) => codexResets.get(refresh),
     use_codex_reset: async ({ creditId }) => ({
       outcome: await codexResets.use(creditId),
@@ -1230,6 +1322,40 @@ export default function plugin(bb: BbPluginApi) {
                       return `${server.name}  ${state}`;
                     })
                     .join("\n") || "No MCP servers.",
+            };
+          },
+        }),
+        "local-models": cliCommand({
+          summary: "Show installed local models and available updates",
+          options: {
+            refresh: {
+              type: "boolean",
+              description: "Check now instead of using the last check",
+            },
+            json,
+          },
+          async run(input) {
+            const result = await localModels.list(
+              input.options.refresh === true,
+            );
+            return {
+              exitCode: 0,
+              stdout: input.options.json
+                ? JSON.stringify(result)
+                : result.models
+                    .map((model) => {
+                      const state = model.error
+                        ? `not checked: ${model.error}`
+                        : !model.registered
+                          ? "not registered"
+                          : model.outdated
+                            ? `${model.installed ?? "?"} -> ${model.latest ?? "?"}`
+                            : model.installed
+                              ? `${model.installed} up to date`
+                              : "no update source";
+                      return `${model.id}  ${state}  ${model.path}`;
+                    })
+                    .join("\n") || `No local models in ${result.rootDir}.`,
             };
           },
         }),

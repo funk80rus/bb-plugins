@@ -8,6 +8,7 @@ import { BrowseSkills } from "@/components/browse-skills";
 import { InstalledPlugins } from "@/components/installed-plugins";
 import { PluginChanges } from "@/components/interface-changes";
 import { InterfaceTab } from "@/components/interface-tab";
+import { LocalModels } from "@/components/local-models";
 import { McpConnections } from "@/components/mcp-connections";
 import { MyPlugins } from "@/components/my-plugins";
 import { MySkills } from "@/components/my-skills";
@@ -42,6 +43,7 @@ export function MyBbPage({ subPath }: { subPath: string }) {
     if (active === "agents") return <Agents />;
     if (active === "agents/subagents") return <Subagents />;
     if (active === "mcp") return <McpConnections />;
+    if (active === "local-models") return <LocalModels />;
     if (active === "automations") return <Automations />;
     if (active === "providers") return <Providers />;
     if (active === "interface/general") return <InterfaceTab />;
@@ -77,6 +79,7 @@ export function MyBbPage({ subPath }: { subPath: string }) {
             active.startsWith("agents") ||
             active === "plugins/mine" ||
             active === "mcp" ||
+            active === "local-models" ||
             active === "automations" ||
             active.startsWith("interface/")
             ? "max-w-3xl"
