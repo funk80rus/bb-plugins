@@ -10,6 +10,8 @@ export interface ChatTree {
   sessions: PluginSidebarThread[];
   /** Subsessions per thread, oldest first. */
   children: Map<string, PluginSidebarThread[]>;
+  /** Latest activity of a thread and everything under it. */
+  activity: Map<string, number>;
   /** Every thread that belongs to Chat. */
   byId: Map<string, PluginSidebarThread>;
   loading: boolean;
@@ -34,14 +36,18 @@ export function buildChatTree(
       .filter((kid) => !byId.has(kid.id))
       .sort((a, b) => a.createdAt - b.createdAt);
     if (kids.length > 0) children.set(thread.id, kids);
-    const time = Math.max(thread.updatedAt, ...kids.map(walk));
+    const time = Math.max(
+      thread.updatedAt,
+      thread.latestAttentionAt ?? 0,
+      ...kids.map(walk),
+    );
     latest.set(thread.id, time);
     return time;
   };
   const sessions = threads.filter((t) => t.originPluginId === "my-chat");
   sessions.forEach(walk);
   sessions.sort((a, b) => latest.get(b.id)! - latest.get(a.id)!);
-  return { sessions, children, byId };
+  return { sessions, children, activity: latest, byId };
 }
 
 /** Archived threads arrive in pages; finished subagents are often among them. */

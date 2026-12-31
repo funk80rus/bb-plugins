@@ -19,6 +19,7 @@ import {
   TelegramIcon,
 } from "@/components/icons";
 import { useChatTree } from "@/lib/chat-tree";
+import { rememberMode } from "@/lib/session-modes";
 import { cn } from "@/lib/utils";
 
 const MODES = [
@@ -37,6 +38,7 @@ const MODES = [
 ] as const;
 
 const LAST_MODE = "my-chat:mode";
+const MODE_PICKED = "my-chat:mode-picked";
 const LAST_HOME = "my-chat:home";
 const LAST_SOURCES = "my-chat:sources";
 /** The sub-path of the new-session page. */
@@ -73,6 +75,12 @@ function useHome(): string | null {
     );
   }, []);
   return home;
+}
+
+/** Makes the new-session page start in this mode, also when it is open. */
+export function pickMode(mode: Mode) {
+  localStorage.setItem(LAST_MODE, mode);
+  window.dispatchEvent(new CustomEvent(MODE_PICKED, { detail: mode }));
 }
 
 /** `t/<threadId>` is a session; anything else starts a new one. */
@@ -142,6 +150,11 @@ function NewSession() {
   const [mode, setMode] = useState<Mode>(() =>
     localStorage.getItem(LAST_MODE) === "research" ? "research" : "chat",
   );
+  useEffect(() => {
+    const onPick = (event: Event) => setMode((event as CustomEvent<Mode>).detail);
+    window.addEventListener(MODE_PICKED, onPick);
+    return () => window.removeEventListener(MODE_PICKED, onPick);
+  }, []);
   const current = MODES.find((item) => item.id === mode)!;
   return (
     <div
@@ -200,6 +213,7 @@ function NewSession() {
                   : {}),
                 request: request as unknown as Record<string, unknown>,
               });
+              rememberMode(threadId, mode);
               navigate.toPluginPanel("chats", { subPath: `t/${threadId}` });
             }}
           />

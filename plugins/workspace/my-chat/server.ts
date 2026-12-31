@@ -4,6 +4,7 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { googleAccounts } from "./lib/google-accounts";
+import { archiveInactiveSessions } from "./lib/auto-archive";
 import { findOrCreateHome, type Home } from "./lib/home";
 
 const modeSchema = z.enum(["chat", "research"]);
@@ -150,6 +151,11 @@ export const rpcContract = defineRpcContract({
   modes: {
     input: z.object({ threadIds: z.array(z.string()).min(1).max(200) }),
     output: z.record(z.string(), modeSchema),
+  },
+  // Marks inactive sessions as done now, also when the hourly check is off.
+  archiveInactive: {
+    input: z.object({}),
+    output: z.object({ archived: z.number(), days: z.number() }),
   },
 
   // --- Canvas bridge (proxies live to image-canvas) ---
@@ -314,6 +320,30 @@ export default function plugin(bb: BbPluginApi) {
       // Off until set, so that My BB lists it as a switch once it is on.
       default: false,
     },
+    // Off until set, so that My BB lists these as switches once they are on.
+    sidebarTabs: {
+      type: "boolean",
+      label: "Chat and Research tabs in the session list",
+      default: false,
+    },
+    searchButton: {
+      type: "boolean",
+      label: "Search button next to New session",
+      default: false,
+    },
+    autoArchiveEnabled: {
+      type: "boolean",
+      label: "Mark inactive sessions as done",
+      description:
+        "Moves unpinned idle sessions to Done after the number of days below without activity.",
+      default: false,
+    },
+    autoArchiveDays: {
+      type: "number",
+      label: "Days without activity before a session is done",
+      experimental_schema: z.number().int().min(1).max(365),
+      default: 3,
+    },
     name: {
       type: "string",
       label: "Your name in the greeting",
@@ -340,6 +370,28 @@ export default function plugin(bb: BbPluginApi) {
     lookup = next.catch(() => {});
     return next;
   }
+
+  // One sweep at a time: a second caller gets the running one's result.
+  let sweeping: Promise<number> | null = null;
+  function sweep(days: number): Promise<number> {
+    sweeping ??= archiveInactiveSessions(bb, days).finally(() => {
+      sweeping = null;
+    });
+    return sweeping;
+  }
+  async function scheduledSweep() {
+    const { autoArchiveEnabled, autoArchiveDays } = await settings.get();
+    if (autoArchiveEnabled) await sweep(autoArchiveDays);
+  }
+  bb.background.schedule("archive-inactive", "25 * * * *", scheduledSweep);
+  // The Mac may have slept through the hour, so check soon after a start too.
+  const startupSweep = setTimeout(() => {
+    void scheduledSweep().catch((error) =>
+      bb.log.warn(
+        `Could not archive inactive sessions: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+    );
+  }, 10_000);
 
   bb.rpc.register(rpcContract, {
     async home() {
@@ -428,6 +480,10 @@ export default function plugin(bb: BbPluginApi) {
           return mode.success ? [[threadId, mode.data] as const] : [];
         }),
       );
+    },
+    async archiveInactive() {
+      const days = (await settings.get()).autoArchiveDays;
+      return { archived: await sweep(days), days };
     },
 
     // --- Canvas bridge ---
@@ -598,4 +654,6 @@ export default function plugin(bb: BbPluginApi) {
       });
     },
   });
+
+  return () => clearTimeout(startupSweep);
 }
