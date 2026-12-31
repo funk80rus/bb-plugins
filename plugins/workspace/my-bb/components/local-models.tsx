@@ -36,17 +36,22 @@ function formatBytes(bytes: number): string {
   return `${value >= 100 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
 }
 
+const shortVer = (version: string | null) => {
+  if (!version) return "?";
+  const clean = version.replace(/^v/, "");
+  return /^[0-9a-f]{10,}$/i.test(clean) ? clean.slice(0, 7) : clean;
+};
+
 function versionText(model: LocalModel): string {
   if (!model.registered) return "Not registered";
-  if (model.error !== null) return "Version not checked";
+  if (model.error !== null) return "Check failed";
   if (model.source === null) {
-    return model.installed ? `${model.installed}` : "No update source";
+    return model.installed ? shortVer(model.installed) : "Local";
   }
-  const installed = model.installed?.replace(/^v/, "") ?? "?";
   if (model.outdated && model.latest) {
-    return `${installed} → ${model.latest.replace(/^v/, "")} available`;
+    return `${shortVer(model.installed)} → ${shortVer(model.latest)}`;
   }
-  return model.installed ? `${installed}, up to date` : "Update source set";
+  return "Up to date";
 }
 
 export function LocalModels() {
@@ -179,10 +184,10 @@ export function LocalModels() {
           {data.models.map((model) => (
             <li
               key={model.id}
-              className="flex items-start gap-3 px-4 py-3"
+              className="flex items-center gap-3 px-4 py-2.5"
             >
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   {model.url ? (
                     <UrlLink
                       href={model.url}
@@ -196,13 +201,8 @@ export function LocalModels() {
                     </span>
                   )}
                   {model.task ? (
-                    <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                      {model.task}
-                    </span>
-                  ) : null}
-                  {model.runtime ? (
                     <span className="text-xs text-muted-foreground">
-                      {model.runtime}
+                      {model.task}
                     </span>
                   ) : null}
                   {!model.exists ? (
@@ -212,22 +212,8 @@ export function LocalModels() {
                   ) : null}
                 </div>
 
-                {model.notes ? (
-                  <p className="mt-1 break-words text-xs text-muted-foreground">
-                    {model.notes}
-                  </p>
-                ) : null}
-
-                {model.packs.length > 0 || model.skills.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                    {model.packs.map((pack) => (
-                      <span
-                        key={pack}
-                        className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
-                      >
-                        pack:{pack}
-                      </span>
-                    ))}
+                {model.skills.length > 0 ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     {model.skills.map((skill) => {
                       const active = installedSkills.has(skill);
                       return (
@@ -240,9 +226,9 @@ export function LocalModels() {
                               ? `Skill "${skill}" is installed. Open My skills.`
                               : `Skill "${skill}" is referenced in models.json`
                           }
-                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px] text-foreground hover:bg-state-hover"
+                          className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
                         >
-                          <Icon name="Zap" className="size-3 text-muted-foreground" />
+                          <Icon name="Zap" className="size-3" />
                           <span>{skill}</span>
                         </button>
                       );
@@ -251,7 +237,7 @@ export function LocalModels() {
                 ) : null}
 
                 {model.error ? (
-                  <p className="mt-1 break-words text-xs text-destructive">
+                  <p className="mt-0.5 break-words text-xs text-destructive">
                     {model.error}
                   </p>
                 ) : null}
