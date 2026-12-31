@@ -135,6 +135,15 @@ export function TelegramIcon({ className }: { className?: string }) {
   );
 }
 
+/** Google's G, in the same line style as the other icons. */
+export function GoogleIcon({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <path d="M18.4 5.6A9 9 0 1 0 21 12h-8.5" />
+    </Svg>
+  );
+}
+
 /** A calendar page. */
 export function CalendarIcon({ className }: { className?: string }) {
   return (

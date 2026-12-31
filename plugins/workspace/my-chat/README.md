@@ -13,7 +13,7 @@
   session, or the new-session page if that was open. The place is kept in
   memory only, so after an app reload the Chat tab opens on a new session
   (a reload on a session's own address stays on that session).
-- Research sources: the web (on by default for every new session; off tells the agent to stay off the internet — an instruction, not a hard block), plus Telegram when bb's MCP gateway has a `telegram` connection. Adding Telegram switches that connection on for the new research session only (gateway `access.setThread`) and tells the agent to read only.
+- Research sources: the web (on by default for every new session; off tells the agent to stay off the internet — an instruction, not a hard block), plus Telegram, Google Calendar and Google Workspace when bb's MCP gateway has a `telegram`, `gcal` or `google_workspace` connection. Keep those connections off by default: adding a source switches its connection on for the new research session only (gateway `access.setThread`) and tells the agent to change nothing unless asked (an instruction, not a hard block).
 - A greeting above the input on new sessions (`bb plugin config my-chat set greeting true`).
 - Home's sidebar footer (provider usage, the menu, updates) in Chat too. It is the same footer, not a copy (`bb plugin config my-chat set sidebarFooter true`).
 

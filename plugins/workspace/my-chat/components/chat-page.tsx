@@ -14,6 +14,7 @@ import {
   CalendarIcon,
   ChatIcon,
   GlobeIcon,
+  GoogleIcon,
   ResearchIcon,
   TelegramIcon,
 } from "@/components/icons";
@@ -212,10 +213,12 @@ function NewSession() {
 const SOURCE_LABEL: Record<Source, string> = {
   telegram: "Telegram",
   calendar: "Google Calendar",
+  workspace: "Google Workspace",
 };
 const SOURCE_ICON: Record<Source, typeof GlobeIcon> = {
   telegram: TelegramIcon,
   calendar: CalendarIcon,
+  workspace: GoogleIcon,
 };
 
 /** Sources added for research sessions, kept between sessions. */
