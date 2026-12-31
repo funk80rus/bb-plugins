@@ -241,6 +241,14 @@ export default function plugin(bb: BbPluginApi) {
       options: ["max", "primary"],
       default: "max",
     },
+    searchButton: {
+      type: "boolean",
+      label: "Search button next to New thread",
+      description:
+        "Show bb's thread search as an icon to the right of New thread, above the list.",
+      // Off until set, so that My BB lists it as a switch once it is on.
+      default: false,
+    },
     focusLimit: {
       type: "boolean",
       label: "Show at most 10 unpinned threads in Focus",

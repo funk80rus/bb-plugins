@@ -29,6 +29,7 @@ import { HistoryTab } from "./history-tab";
 import { GroupNameDialog, NewProjectDialog } from "./new-project-dialog";
 import { ProjectToolsDialogs, useProjectTools } from "./project-tools";
 import { ProjectsTab } from "./projects-tab";
+import { SearchButton } from "./search-button";
 import { UpdateChecksDock } from "./update-checks-dock";
 
 const DEFAULT_STATE: SidebarState = {
@@ -394,6 +395,8 @@ export function FocusSidebar({
       style={fillHeight !== null ? { minHeight: fillHeight } : undefined}
       className="flex min-h-0 flex-col px-2 pb-3 pt-1 text-sidebar-foreground"
     >
+      <SearchButton />
+
       {/* Segmented control: Focus | Projects | History */}
       <div
         role="tablist"
