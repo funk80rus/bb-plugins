@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useBbNavigate, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
+import { UrlLink, useBbNavigate, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { LocalModel } from "../lib/local-models";
 import type { rpcContract } from "../server";
@@ -105,6 +105,11 @@ export function LocalModels() {
       navigate.toThread(threadId);
     });
 
+  const openFolder = (model: LocalModel) =>
+    void run(`open:${model.id}`, `Could not open folder for ${model.name}`, async () => {
+      await rpc.call("open_local_model_folder", { id: model.id });
+    });
+
   const deleteModel = (model: LocalModel) =>
     void run(`delete:${model.id}`, `Could not delete ${model.name}`, async () => {
       const res = await rpc.call("delete_local_model", { id: model.id });
@@ -159,7 +164,7 @@ export function LocalModels() {
           ) : null}
           <AskAgent
             label="Add model"
-            prompt={`Install a local model into ${data.rootDir} and register it in ${data.rootDir}/models.json (with its folder, task, runtime, linked skills, installedVersion and updates source), then run \`bb my-bb local-models --refresh\`.\n\nModel: `}
+            prompt={`Install a local model into ${data.rootDir} and register it in ${data.rootDir}/models.json (with its name, original download url, folder, task, runtime, linked skills, installedVersion and updates source), then run \`bb my-bb local-models --refresh\`.\n\nModel: `}
           />
         </div>
       </div>
@@ -178,9 +183,18 @@ export function LocalModels() {
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="break-words text-sm font-medium">
-                    {model.name}
-                  </span>
+                  {model.url ? (
+                    <UrlLink
+                      href={model.url}
+                      className="break-words text-sm font-medium hover:underline"
+                    >
+                      {model.name}
+                    </UrlLink>
+                  ) : (
+                    <span className="break-words text-sm font-medium">
+                      {model.name}
+                    </span>
+                  )}
                   {model.task ? (
                     <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
                       {model.task}
@@ -196,10 +210,6 @@ export function LocalModels() {
                       Folder missing
                     </span>
                   ) : null}
-                </div>
-
-                <div className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                  {model.path}
                 </div>
 
                 {model.notes ? (
@@ -263,17 +273,30 @@ export function LocalModels() {
                   </span>
                 </div>
 
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-7 text-muted-foreground hover:text-destructive"
-                  disabled={busy !== null}
-                  aria-label={`Delete ${model.name}`}
-                  onClick={() => setConfirmDelete(model)}
-                >
-                  <Icon name="Trash2" className="size-4" />
-                </Button>
+                <div className="flex items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 text-muted-foreground hover:text-foreground"
+                    disabled={busy !== null || !model.exists}
+                    aria-label={`Open ${model.name} folder in Finder`}
+                    onClick={() => openFolder(model)}
+                  >
+                    <Icon name="Folder" className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 text-muted-foreground hover:text-destructive"
+                    disabled={busy !== null}
+                    aria-label={`Delete ${model.name}`}
+                    onClick={() => setConfirmDelete(model)}
+                  >
+                    <Icon name="Trash2" className="size-4" />
+                  </Button>
+                </div>
               </div>
             </li>
           ))}

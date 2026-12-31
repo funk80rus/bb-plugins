@@ -126,10 +126,12 @@ add such a server, add it too.
 `bb my-bb local-models [--refresh] [--json]` lists models in `~/AI/Models`
 (configurable via `localModelsDir`) using `models.json` and checks for upstream
 updates (Hugging Face, Git, PyPI). When installing a new local model, add an
-entry in `~/AI/Models/models.json` with `name`, `folder`, `task`, `runtime`,
-`skills`, `installedVersion`, and `updates` (`huggingface`, `git`, or `pypi`).
-My BB → Local models displays installed models, their paths, disk size, linked
-skills, update status, and allows removing a model folder safely.
+entry in `~/AI/Models/models.json` with `name`, `url` (the original source URL
+where the model was downloaded from), `folder`, `task`, `runtime`, `skills`,
+`installedVersion`, and `updates` (`huggingface`, `git`, or `pypi`).
+My BB → Local models links each model's title to its source URL, opens the model
+folder in Finder from the folder icon, displays disk size, linked skills, update
+status, and allows removing a model folder safely.
 
 ## Change log
 

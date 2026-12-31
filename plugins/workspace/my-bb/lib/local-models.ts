@@ -2,7 +2,7 @@
 // and whether newer versions are available upstream.
 import { execFile } from "node:child_process";
 import { lstat, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, platform } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -33,6 +33,7 @@ const updateSourceSchema = z.object({
 
 const modelEntrySchema = z.object({
   name: z.string().min(1),
+  url: z.string().url().optional(),
   folder: z.string().min(1),
   task: z.string().optional(),
   runtime: z.string().optional(),
@@ -54,6 +55,7 @@ type Registry = z.infer<typeof registrySchema>;
 export const localModelSchema = z.object({
   id: z.string(),
   name: z.string(),
+  url: z.string().nullable(),
   folder: z.string(),
   path: z.string(),
   exists: z.boolean(),
@@ -225,6 +227,7 @@ async function inspectRegistered(
   const base: LocalModel = {
     id,
     name: entry.name,
+    url: entry.url ?? null,
     folder: entry.folder,
     path,
     exists,
@@ -252,6 +255,7 @@ async function inspectRegistered(
     if (updates?.huggingface) {
       base.sourceKind = "huggingface";
       base.source = `https://huggingface.co/${updates.huggingface}`;
+      base.url ??= base.source;
       const info = await latestHuggingFace(updates.huggingface);
       base.latest = info.sha;
       base.latestModified = info.lastModified;
@@ -266,6 +270,7 @@ async function inspectRegistered(
     if (updates?.pypi) {
       base.sourceKind = "pypi";
       base.source = `https://pypi.org/project/${updates.pypi}/`;
+      base.url ??= base.source;
       base.latest = await latestPypi(updates.pypi);
       if (base.installed) {
         base.outdated = compareVersions(base.latest, base.installed) > 0;
@@ -284,6 +289,7 @@ async function inspectRegistered(
         updates?.git ?? (await git(["-C", target, "remote", "get-url", "origin"]));
       base.sourceKind = "git";
       base.source = url;
+      base.url ??= url.startsWith("http") ? url : null;
       if (!base.installed && isGit) {
         base.installed = await git([
           "-C",
@@ -342,6 +348,7 @@ export function createLocalModels(
         return {
           id: entry.name,
           name: entry.name,
+          url: null,
           folder: entry.name,
           path: folderPath,
           exists: true,
@@ -444,7 +451,40 @@ export function createLocalModels(
     return { removed: true, id, path: target, freedBytes };
   }
 
-  return { list, remove };
+  async function openFolder(id: string): Promise<void> {
+    const rootDir = await getRootDir();
+    const registry = await readRegistry(rootDir);
+    const entry = registry.models[id];
+    const folder = entry?.folder ?? id;
+    const target = safeChildFolder(rootDir, folder);
+    if (target === null) {
+      throw new Error(`Invalid local model folder "${folder}".`);
+    }
+    const exists = await stat(target).then(
+      (s) => s.isDirectory(),
+      () => false,
+    );
+    if (!exists) {
+      throw new Error(`Folder does not exist: ${target}`);
+    }
+    const [realRoot, realTarget] = await Promise.all([
+      realpath(rootDir),
+      realpath(target),
+    ]);
+    const rel = relative(realRoot, realTarget);
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+      throw new Error("Refusing to open a folder outside the models directory.");
+    }
+    const cmd =
+      platform() === "darwin"
+        ? "open"
+        : platform() === "win32"
+          ? "explorer"
+          : "xdg-open";
+    await run(cmd, [target], { timeout: 10_000 });
+  }
+
+  return { list, remove, openFolder };
 }
 
 export function updateLocalModelsPrompt(

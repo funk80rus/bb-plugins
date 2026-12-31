@@ -232,6 +232,10 @@ export const rpcContract = defineRpcContract({
       freedBytes: z.number(),
     }),
   },
+  open_local_model_folder: {
+    input: z.object({ id: z.string().min(1).max(200) }),
+    output: okSchema,
+  },
   /** One agent thread that updates all the named local models. */
   update_local_models: {
     input: z.object({
@@ -783,6 +787,10 @@ export default function plugin(bb: BbPluginApi) {
         changed();
         return result;
       }),
+    open_local_model_folder: async ({ id }) => {
+      await localModels.openFolder(id);
+      return ok;
+    },
     async update_local_models({ models }) {
       const { models: known, rootDir } = await localModels.list(false);
       const picked = known.filter(
